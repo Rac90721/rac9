@@ -1,0 +1,474 @@
+<template>
+  <div class="settle-page">
+    <van-nav-bar title="确认订单" left-arrow fixed placeholder @click-left="goBack" />
+
+    <!-- 取餐方式（自取后端未实现，切换器内禁用） -->
+    <div class="settle-page__section">
+      <FulfillSwitch v-model="homeStore.fulfillType" />
+    </div>
+
+    <!-- 配送地址（交付点） -->
+    <van-cell-group inset title="配送地址">
+      <van-cell
+        is-link
+        :title="pointLabel"
+        :label="activePointNote"
+        title-class="settle-page__cell-title"
+        @click="pointSheetShow = true"
+      >
+        <template #icon>
+          <van-icon name="location-o" color="var(--app-color-primary)" />
+        </template>
+      </van-cell>
+    </van-cell-group>
+
+    <!-- 配送时段（V3：delivery-slots 接口，可选时段 + 剩余名额） -->
+    <van-cell-group inset title="配送时段">
+      <van-cell
+        is-link
+        :title="selectedSlot ? `${selectedSlot.bizDate} ${selectedSlot.timeWindow}` : '请选择配送时段'"
+        :label="selectedSlot ? `剩 ${slotRemainText} 份` : '先选择地址，再选择时段'"
+        @click="slotSheetShow = true"
+      />
+    </van-cell-group>
+
+    <!-- 商品清单 -->
+    <van-cell-group inset title="商品清单">
+      <van-cell v-for="line in cart.lines" :key="line.skuId" :title="line.skuName" :label="line.productName">
+        <template #value>
+          <div class="settle-page__line-value">
+            <span class="settle-page__line-qty">×{{ line.qty }}</span>
+            <Money :cents="line.priceCents * line.qty" size="md" color="price" />
+          </div>
+        </template>
+      </van-cell>
+      <van-cell v-if="cart.isEmpty" title="购物车为空">
+        <template #value><span class="settle-page__hint">请返回档口选购</span></template>
+      </van-cell>
+    </van-cell-group>
+
+    <!-- 备注 / 餐具 -->
+    <van-cell-group inset title="订单备注">
+      <van-field
+        v-model="remark"
+        type="textarea"
+        rows="1"
+        autosize
+        maxlength="200"
+        show-word-limit
+        placeholder="口味、忌口等要求（随订单提交给档口）"
+      />
+    </van-cell-group>
+    <van-cell-group inset title="餐具份数">
+      <van-cell title="需要餐具" label="随订单提交给档口（0-5 份）">
+        <template #value>
+          <div class="settle-page__cutlery">
+            <button class="settle-page__cutlery-btn" type="button" :disabled="cutlery <= 0" @click="cutlery -= 1">−</button>
+            <span class="settle-page__cutlery-num">{{ cutlery }}</span>
+            <button class="settle-page__cutlery-btn settle-page__cutlery-btn--plus" type="button" :disabled="cutlery >= 5" @click="cutlery += 1">+</button>
+          </div>
+        </template>
+      </van-cell>
+    </van-cell-group>
+
+    <!-- 优惠券（批次 4-1：选择行 + 半屏选券，演示级） -->
+    <van-cell-group inset title="优惠券">
+      <van-cell
+        is-link
+        :title="selectedCoupon ? selectedCoupon.name : '选择优惠券'"
+        :label="selectedCoupon ? '已减 ' + formatCents(couponDiscountCents) : '暂无可用优惠券'"
+        @click="couponSheetShow = true"
+      >
+        <template #value>
+          <span v-if="selectedCoupon" class="settle-page__discount">-{{ formatCents(couponDiscountCents) }}</span>
+          <span v-else class="settle-page__hint">{{ ownedCoupons.length > 0 ? `${ownedCoupons.length} 张可用` : '去领券' }}</span>
+        </template>
+      </van-cell>
+    </van-cell-group>
+
+    <!-- 费用明细 -->
+    <van-cell-group inset title="费用明细">
+      <van-cell title="商品小计">
+        <template #value><Money :cents="quote?.itemAmountCents ?? cart.totalCents" size="md" /></template>
+      </van-cell>
+      <van-cell title="打包费">
+        <template #value>
+          <Money v-if="quote" :cents="quote.packingFeeCents" size="md" />
+          <span v-else class="settle-page__hint">选择地址后计算</span>
+        </template>
+      </van-cell>
+      <van-cell title="配送费">
+        <template #value>
+          <Money v-if="quote" :cents="quote.deliveryFeeCents" size="md" />
+          <span v-else class="settle-page__hint">选择地址后计算</span>
+        </template>
+      </van-cell>
+      <van-cell v-if="couponDiscountCents > 0" title="优惠券抵扣">
+        <template #value>
+          <span class="settle-page__discount">-{{ formatCents(couponDiscountCents) }}</span>
+        </template>
+      </van-cell>
+    </van-cell-group>
+
+    <!-- 报价错误提示（含无可用时段） -->
+    <div v-if="quoteError" class="settle-page__quote-error">
+      {{ errorMessage(quoteError) }}
+      <van-button size="mini" plain type="primary" :loading="quoting" @click="doQuote">重新计价</van-button>
+    </div>
+
+    <!-- 底部提交栏 -->
+    <BottomBar>
+      <div class="settle-page__total">
+        <span>合计 </span>
+        <Money :cents="payableTotalCents" size="lg" color="price" />
+        <span v-if="couponDiscountCents > 0" class="settle-page__discount-inline">
+          已减 {{ formatCents(couponDiscountCents) }}
+        </span>
+        <span v-else-if="!quote" class="settle-page__hint">（未含打包/配送费）</span>
+      </div>
+      <template #right>
+        <van-button
+          type="primary"
+          round
+          block
+          :loading="submitting"
+          :disabled="!canSubmit"
+          @click="onSubmit"
+        >
+          提交订单
+        </van-button>
+      </template>
+    </BottomBar>
+
+    <!-- 交付点选择 -->
+    <DeliveryPointSheet
+      v-model:show="pointSheetShow"
+      :points="points ?? []"
+      :active-id="homeStore.selectedPointId"
+      @select="onSelectPoint"
+    />
+
+    <!-- 时段选择（delivery-slots 数据源） -->
+    <DeliverySlotSheet
+      v-model:show="slotSheetShow"
+      :slots="slots ?? []"
+      :active="selectedSlot ? { bizDate: selectedSlot.bizDate, timeWindow: selectedSlot.timeWindow } : null"
+      :loading="slotsLoading"
+      @select="onSelectSlot"
+    />
+
+    <!-- 优惠券选择（半屏：可用高亮 / 不可用置灰 + 差额提示） -->
+    <CouponSelectSheet
+      v-model:show="couponSheetShow"
+      :coupons="ownedCoupons"
+      :item-amount-cents="quote?.itemAmountCents ?? cart.totalCents"
+      :selected-id="selectedCoupon?.id ?? null"
+      @select="onSelectCoupon"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import { useRequest } from '@/api/useRequest'
+import { getDeliveryPoints, getDeliverySlots } from '@/api/browse'
+import { getCoupons } from '@/api/coupon'
+import { useOrderSubmit } from '@/hooks/useOrderSubmit'
+import { usePageScrollLock } from '@/hooks/usePageScrollLock'
+import { useCartStore } from '@/store/cart'
+import { useHomeStore } from '@/store/home'
+import { errorMessage } from '@/utils/error'
+import { calcTotalWithCoupon } from '@/utils/coupon'
+import { formatCents } from '@/utils/format'
+import {
+  BottomBar,
+  CouponSelectSheet,
+  DeliveryPointSheet,
+  DeliverySlotSheet,
+  FulfillSwitch,
+  Money,
+} from '@/components'
+import type { DeliverySlot } from '@/types/browse'
+import type { Coupon } from '@/types/coupon'
+import type { QuoteRequest } from '@/types/order'
+
+const router = useRouter()
+const cart = useCartStore()
+const homeStore = useHomeStore()
+
+const shopId = computed(() => Number(router.currentRoute.value.params.shopId))
+
+// ---------- 交付点（地址） ----------
+const { data: points } = useRequest(getDeliveryPoints)
+const pointSheetShow = ref(false)
+
+const activePoint = computed(
+  () => points.value?.find((p) => p.id === homeStore.selectedPointId) ?? null,
+)
+const pointLabel = computed(() => activePoint.value?.name ?? '请选择交付点')
+const activePointNote = computed(() => activePoint.value?.note ?? undefined)
+
+function onSelectPoint(id: number): void {
+  homeStore.selectPoint(id) // 时段加载与报价由 watch(selectedPointId) 统一驱动
+}
+
+// ---------- 配送时段（V3 delivery-slots：交付点变化 → 拉时段 → 自动选第一个可用） ----------
+const {
+  data: slots,
+  loading: slotsLoading,
+  run: loadSlots,
+} = useRequest(getDeliverySlots, { manual: true })
+const selectedSlot = ref<DeliverySlot | null>(null)
+const slotSheetShow = ref(false)
+
+/** 可用 = 校区/门店均开放且两侧名额有余 */
+function firstAvailable(list: DeliverySlot[]): DeliverySlot | null {
+  return (
+    list.find(
+      (s) =>
+        s.campusStatus === 'OPEN' &&
+        s.shopSlotId !== undefined &&
+        s.shopStatus === 'OPEN' &&
+        s.campusQuota - s.campusReserved > 0 &&
+        (s.shopQuota ?? 0) - (s.shopReserved ?? 0) > 0,
+    ) ?? null
+  )
+}
+
+const slotRemainText = computed(() => {
+  const slot = selectedSlot.value
+  if (!slot) return ''
+  const campusRemain = Math.max(0, slot.campusQuota - slot.campusReserved)
+  const shopRemain = Math.max(0, (slot.shopQuota ?? 0) - (slot.shopReserved ?? 0))
+  return String(Math.min(campusRemain, shopRemain))
+})
+
+function onSelectSlot(slot: DeliverySlot): void {
+  selectedSlot.value = slot
+  void doQuote() // 时段绑定报价，变化后重新报价
+}
+
+// 交付点变化（含首次进入已有交付点）：拉时段 → 自动选第一个可用 → 报价
+watch(
+  () => homeStore.selectedPointId,
+  async (pid) => {
+    selectedSlot.value = null
+    if (pid === null) return
+    const list = await loadSlots(shopId.value, { deliveryPointId: pid }, { silent: true })
+    selectedSlot.value = firstAvailable(list ?? [])
+    if (selectedSlot.value) void doQuote()
+  },
+  { immediate: true },
+)
+
+// ---------- 本地字段（后端暂无对应字段，仅本地保存，不随单提交） ----------
+const remark = ref('')
+const cutlery = ref(1)
+
+// ---------- 报价 + 提交 ----------
+// 响应数据 quote（QuoteResult）与报价方法 quote(params) 同名：解构时重命名方法为 doQuote
+const {
+  submitting,
+  submitError,
+  quote,
+  quoting,
+  quoteError,
+  quoteExpired,
+  doQuote,
+  submit,
+} = useOrderSubmit({
+  onSuccess: (order) => {
+    // 建单成功：清空本店购物车（本地购物车是唯一数据源且提交全量 items；
+    // 后端建单成功会自行扣减其 cart 表，两端独立）
+    cart.clear()
+    void router.replace(`/student/pay/${order.orderId}`)
+  },
+})
+
+function buildQuoteParams(): QuoteRequest | null {
+  const pointId = homeStore.selectedPointId
+  if (pointId === null || selectedSlot.value === null) return null
+  return {
+    shopId: shopId.value,
+    deliveryPointId: pointId,
+    date: selectedSlot.value.bizDate,
+    timeWindow: selectedSlot.value.timeWindow,
+    items: cart.lines.map((l) => ({ skuId: l.skuId, qty: l.qty })),
+  }
+}
+
+// 提交中锁定页面滚动（防误触；弹层场景已由 Vant lock-scroll 内置处理）
+usePageScrollLock(submitting)
+
+// ---------- 优惠券（批次 4-1，演示级：前端计算抵扣，真实抵扣待后端优惠接口） ----------
+const couponSheetShow = ref(false)
+const selectedCoupon = ref<Coupon | null>(null)
+const { data: couponsData, run: loadCoupons } = useRequest(getCoupons, { manual: true })
+
+/** 已领取未使用券（含不可用，弹层置灰展示） */
+const ownedCoupons = computed<Coupon[]>(() =>
+  (couponsData.value?.coupons ?? []).filter((c) => c.status === 'OWNED'),
+)
+
+const couponDiscountCents = computed(() =>
+  calcTotalWithCoupon(
+    {
+      itemAmountCents: quote.value?.itemAmountCents ?? cart.totalCents,
+      packingFeeCents: quote.value?.packingFeeCents ?? 0,
+      deliveryFeeCents: quote.value?.deliveryFeeCents ?? 0,
+    },
+    selectedCoupon.value,
+  ).discountCents,
+)
+
+/** 展示合计（用券后实时更新；无券时与服务端报价一致） */
+const payableTotalCents = computed(() => {
+  const base = quote.value?.totalCents ?? cart.totalCents
+  return couponDiscountCents.value > 0 ? base - couponDiscountCents.value : base
+})
+
+function onSelectCoupon(coupon: Coupon | null): void {
+  selectedCoupon.value = coupon
+}
+
+// 进入结算页拉取优惠券列表（静默）
+void loadCoupons(undefined, { silent: true })
+
+// ---------- 校验与提交 ----------
+const canSubmit = computed(
+  () =>
+    !cart.isEmpty &&
+    homeStore.selectedPointId !== null &&
+    selectedSlot.value !== null &&
+    !submitting.value,
+)
+
+async function onSubmit(): Promise<void> {
+  // 表单校验（规则见计划表）
+  if (cart.isEmpty) {
+    showToast('购物车为空，请先选购商品')
+    return
+  }
+  if (homeStore.selectedPointId === null) {
+    showToast('请选择交付点')
+    return
+  }
+  if (selectedSlot.value === null) {
+    showToast('请选择配送时段')
+    return
+  }
+  if (quoteExpired.value) {
+    // 报价过期：提交流程内会自动重新报价（hook 兜底），此处仅提示
+    showToast('报价已过期，正在重新计价')
+  }
+
+  const params = buildQuoteParams()
+  if (!params) return
+  // V3：备注/餐具随单提交（remark 空串不传；餐具默认 1 份）；批次 4-1：优惠券 id 随单（演示级）
+  const order = await submit(params, {
+    remark: remark.value.trim() || undefined,
+    utensils: cutlery.value,
+    couponId: selectedCoupon.value?.id,
+  })
+  if (!order && submitError.value) {
+    showToast(errorMessage(submitError.value))
+  }
+}
+
+</script>
+
+<style scoped lang="scss">
+.settle-page {
+  min-height: 100vh;
+  padding-bottom: 90px; // 预留底部提交栏
+  background: var(--app-color-bg-page);
+
+  &__section {
+    padding: var(--app-space-3) var(--app-space-4) 0;
+  }
+
+  &__cell-title {
+    font-weight: var(--app-font-weight-medium);
+  }
+
+  &__line-value {
+    display: flex;
+    align-items: center;
+  }
+
+  &__line-qty {
+    margin-right: var(--app-space-2);
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-sm);
+  }
+
+  &__hint {
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-sm);
+  }
+
+  &__cutlery {
+    display: flex;
+    align-items: center;
+  }
+
+  &__cutlery-btn {
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 50%;
+    color: var(--app-color-primary);
+    font-size: var(--app-font-lg);
+    background: var(--app-color-primary-soft);
+    cursor: pointer;
+
+    &:disabled {
+      color: var(--app-color-text-4);
+      background: var(--app-color-bg-page);
+    }
+
+    &--plus {
+      color: #fff;
+      background: var(--app-color-primary);
+    }
+  }
+
+  &__cutlery-num {
+    min-width: 30px;
+    text-align: center;
+    font-size: var(--app-font-md);
+  }
+
+  &__quote-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: var(--app-space-3) var(--app-space-4) 0;
+    padding: var(--app-space-3);
+    border-radius: var(--app-radius-md);
+    color: var(--app-color-danger);
+    font-size: var(--app-font-sm);
+    background: var(--app-color-danger-soft);
+  }
+
+  &__total {
+    display: flex;
+    align-items: baseline;
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-md);
+  }
+
+  &__discount {
+    color: var(--app-color-price);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__discount-inline {
+    margin-left: var(--app-space-2);
+    color: var(--app-color-price);
+    font-size: var(--app-font-xs);
+  }
+}
+</style>

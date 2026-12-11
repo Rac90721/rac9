@@ -1,0 +1,16 @@
+/* NProgress 品牌化覆盖（基础样式在 main.ts 中 import 'nprogress/nprogress.css'） */
+#nprogress .bar {
+  background: var(--app-color-primary);
+  height: 3px;
+}
+
+#nprogress .peg {
+  box-shadow:
+    0 0 10px var(--app-color-primary),
+    0 0 5px var(--app-color-primary);
+}
+
+#nprogress .spinner-icon {
+  border-top-color: var(--app-color-primary);
+  border-left-color: var(--app-color-primary);
+}

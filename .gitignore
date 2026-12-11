@@ -1,0 +1,22 @@
+node_modules
+dist-ssr
+# 环境变量本地覆盖文件（Vite：.env.local / .env.development.local 等，含本地敏感配置）
+*.local
+# 注：dist 需提交入库——Gitee Pages 部署 dist 目录（无自动构建，构建产物必须随仓库推送）
+# 注：.env.development / .env.production 为公开配置（仅 baseURL），随仓库提交
+.DS_Store
+
+# 测试产物（报告与失败截图不入库）
+playwright-report
+test-results
+
+# 编辑器
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# 日志
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*

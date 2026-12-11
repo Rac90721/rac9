@@ -1,0 +1,152 @@
+import type { RouteRecordRaw } from 'vue-router'
+
+/**
+ * 路由表：单应用按端分区（学生端 /student 为第一期实现，其余端占位）。
+ * meta.public: true 的路由免登录。
+ */
+export const routes: RouteRecordRaw[] = [
+  { path: '/', redirect: '/student/home' },
+
+  // 登录（免登录）
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/pages/login/index.vue'),
+    meta: { public: true, title: '登录' },
+  },
+
+  // 协议静态页（免登录）
+  {
+    path: '/agreement',
+    name: 'Agreement',
+    component: () => import('@/pages/common/agreement/index.vue'),
+    meta: { public: true, title: '协议' },
+  },
+
+  // 学生端
+  {
+    path: '/student',
+    component: () => import('@/layouts/StudentLayout.vue'),
+    children: [
+      {
+        path: 'home',
+        name: 'StudentHome',
+        component: () => import('@/pages/student/home/index.vue'),
+        // 白名单：游客可浏览首页（含搜索）
+        meta: { public: true, title: '校园外卖' },
+      },
+      {
+        path: 'search',
+        name: 'StudentSearch',
+        component: () => import('@/pages/search/index.vue'),
+        // 白名单：游客可搜索浏览（结果点击进档口/加购时才要求登录）
+        meta: { public: true, title: '搜索' },
+      },
+      {
+        path: 'shop/:id',
+        name: 'StudentShop',
+        component: () => import('@/pages/student/shop/index.vue'),
+        // 白名单：游客可浏览档口菜单（后端 menu 接口本身匿名）
+        meta: { public: true, title: '档口' },
+      },
+      {
+        path: 'settle/:shopId',
+        name: 'StudentSettle',
+        component: () => import('@/pages/student/settle/index.vue'),
+        meta: { title: '确认订单' },
+      },
+      {
+        path: 'pay/:orderId',
+        name: 'StudentPay',
+        component: () => import('@/pages/student/checkout/index.vue'),
+        meta: { title: '收银台' },
+      },
+      {
+        path: 'orders',
+        name: 'StudentOrders',
+        component: () => import('@/pages/student/orders/index.vue'),
+        meta: { title: '我的订单' },
+      },
+      {
+        path: 'order-detail/:id',
+        name: 'StudentOrderDetail',
+        component: () => import('@/pages/student/order-detail/index.vue'),
+        meta: { title: '订单详情' },
+      },
+      {
+        path: 'delivery-track/:orderId',
+        name: 'StudentDeliveryTrack',
+        component: () => import('@/pages/student/delivery-track/index.vue'),
+        meta: { title: '配送进度' },
+      },
+      {
+        path: 'user',
+        name: 'StudentUser',
+        component: () => import('@/pages/user/index.vue'),
+        meta: { title: '个人中心' },
+      },
+      {
+        path: 'user/address-list',
+        name: 'StudentAddressList',
+        component: () => import('@/pages/user/address-list/index.vue'),
+        meta: { title: '收货地址' },
+      },
+      {
+        path: 'user/address-edit/:id?',
+        name: 'StudentAddressEdit',
+        component: () => import('@/pages/user/address-edit/index.vue'),
+        meta: { title: '编辑地址' },
+      },
+      {
+        path: 'user/coupons',
+        name: 'StudentCoupons',
+        component: () => import('@/pages/user/coupons/index.vue'),
+        meta: { title: '我的优惠券' },
+      },
+      {
+        path: 'after-sales/:orderId',
+        name: 'StudentAfterSales',
+        component: () => import('@/pages/student/after-sales/index.vue'),
+        meta: { title: '申请售后' },
+      },
+      {
+        path: 'review/:orderId',
+        name: 'StudentReview',
+        component: () => import('@/pages/student/review/index.vue'),
+        meta: { title: '发表评价' },
+      },
+    ],
+  },
+
+  // 商家端（占位）
+  {
+    path: '/merchant',
+    name: 'MerchantPlaceholder',
+    component: () => import('@/pages/Placeholder.vue'),
+    meta: { title: '商家端' },
+  },
+
+  // 骑手端（占位）
+  {
+    path: '/rider',
+    name: 'RiderPlaceholder',
+    component: () => import('@/pages/Placeholder.vue'),
+    meta: { title: '骑手端' },
+  },
+
+  // 运营端（占位）
+  {
+    path: '/ops',
+    name: 'OpsPlaceholder',
+    component: () => import('@/pages/Placeholder.vue'),
+    meta: { title: '运营端' },
+  },
+
+  // 404
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    component: () => import('@/pages/NotFound.vue'),
+    meta: { public: true, title: '页面不存在' },
+  },
+]

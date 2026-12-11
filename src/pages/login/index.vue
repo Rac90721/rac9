@@ -1,0 +1,285 @@
+<template>
+  <div class="login-page">
+    <div class="login-page__brand">
+      <div class="login-page__logo">校</div>
+      <h1 class="login-page__title">校园外卖</h1>
+      <p class="login-page__subtitle">档口好味道 · 送到楼下</p>
+    </div>
+
+    <div class="login-page__form">
+      <!-- 模式切换：验证码 / 密码（均为后端真实支持） -->
+      <van-tabs v-model:active="activeMode" shrink background="transparent" class="login-page__tabs">
+        <van-tab title="验证码登录" />
+        <van-tab title="密码登录" />
+      </van-tabs>
+
+      <!-- 手机号（两模式共用） -->
+      <van-field
+        v-model="phone"
+        type="tel"
+        maxlength="11"
+        label="手机号"
+        placeholder="请输入手机号"
+        clearable
+        class="login-page__field"
+      />
+
+      <!-- 验证码模式 -->
+      <template v-if="activeMode === 0">
+        <van-field
+          v-model="smsCode"
+          type="digit"
+          maxlength="6"
+          label="验证码"
+          placeholder="请输入 6 位验证码"
+          class="login-page__field"
+        >
+          <template #button>
+            <van-button
+              size="small"
+              plain
+              type="primary"
+              :disabled="smsCountdown > 0 || phoneInvalid"
+              @click="onSendSms"
+            >
+              {{ smsCountdown > 0 ? `${smsCountdown}s 后重发` : '获取验证码' }}
+            </van-button>
+          </template>
+        </van-field>
+        <p class="login-page__hint">联调期验证码仅打印在后端服务日志中（接口不返回）</p>
+      </template>
+
+      <!-- 密码模式 -->
+      <template v-else>
+        <van-field
+          v-model="password"
+          type="password"
+          label="口令"
+          placeholder="请输入口令（8 位以上）"
+          class="login-page__field"
+          @keyup.enter="onLogin"
+        />
+      </template>
+
+      <!-- 协议勾选：未勾选不可登录 -->
+      <div class="login-page__agreement">
+        <van-checkbox v-model="agreed" icon-size="14px" shape="round">
+          <span class="login-page__agreement-text">
+            已阅读并同意
+            <a class="login-page__agreement-link" @click.prevent="onAgreement('《用户协议》')">《用户协议》</a>
+            与
+            <a class="login-page__agreement-link" @click.prevent="onAgreement('《隐私政策》')">《隐私政策》</a>
+          </span>
+        </van-checkbox>
+      </div>
+
+      <!-- 登录按钮（loading 态） -->
+      <van-button
+        type="primary"
+        round
+        block
+        class="login-page__submit"
+        :loading="submitting"
+        :disabled="submitting"
+        @click="onLogin"
+      >
+        登录
+      </van-button>
+
+      <!-- 校园统一身份认证占位（后端无学号登录，UI 占位） -->
+      <div class="login-page__unified">
+        <span>校园统一身份认证（学号）</span>
+        <span class="login-page__unified-tag">暂未开放</span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import { postSmsCode } from '@/api/auth'
+import { useCountdown } from '@/hooks/useCountdown'
+import { useUserStore } from '@/store/user'
+import { errorMessage, normalizeError } from '@/utils/error'
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+// ---------- 表单 ----------
+const activeMode = ref(0) // 0=验证码 1=密码
+const phone = ref('')
+const smsCode = ref('')
+const password = ref('')
+const agreed = ref(false)
+const submitting = ref(false)
+
+const phoneInvalid = computed(() => !/^1\d{10}$/.test(phone.value))
+
+// ---------- 验证码 60s 倒计时（复用 useCountdown：deadline = 发送成功时刻 + 60s） ----------
+const smsDeadline = ref<number | null>(null)
+const { remainingMs } = useCountdown(smsDeadline)
+const smsCountdown = computed(() => Math.max(0, Math.ceil(remainingMs.value / 1000)))
+
+async function onSendSms(): Promise<void> {
+  if (phoneInvalid.value) {
+    showToast('请输入正确的手机号')
+    return
+  }
+  try {
+    await postSmsCode(phone.value, { silent: true })
+    showToast('验证码已发送（查看后端日志）')
+    smsDeadline.value = Date.now() + 60_000 // 与后端 60s 节流一致
+  } catch (err) {
+    showToast(errorMessage(normalizeError(err)))
+  }
+}
+
+// ---------- 登录 ----------
+async function onLogin(): Promise<void> {
+  if (submitting.value) return
+  if (phoneInvalid.value) {
+    showToast('请输入正确的手机号')
+    return
+  }
+  if (!agreed.value) {
+    showToast('请先阅读并同意用户协议与隐私政策')
+    return
+  }
+  if (activeMode.value === 0 && smsCode.value.length !== 6) {
+    showToast('请输入 6 位验证码')
+    return
+  }
+  if (activeMode.value === 1 && password.value.length === 0) {
+    showToast('请输入口令')
+    return
+  }
+
+  submitting.value = true
+  try {
+    const ok = await userStore.login({
+      principal: 'STUDENT',
+      phone: phone.value,
+      smsCode: activeMode.value === 0 ? smsCode.value : undefined,
+      password: activeMode.value === 1 ? password.value : undefined,
+    })
+    if (!ok) {
+      // 三方未绑定形态（STUDENT 登录不会出现，防御性处理）
+      showToast('登录异常，请重试')
+      return
+    }
+    showToast('登录成功')
+    // 回跳：redirect 参数（守卫/加购拦截带过来的路径）或首页
+    const redirect =
+      typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+        ? route.query.redirect
+        : '/student/home'
+    void router.replace(redirect)
+  } catch (err) {
+    // 账号不存在/口令错/不在试点名单等 422：错误码映射展示
+    showToast(errorMessage(normalizeError(err)))
+  } finally {
+    submitting.value = false
+  }
+}
+
+// ---------- 协议链接 ----------
+function onAgreement(name: string): void {
+  const type = name === '《隐私政策》' ? 'privacy' : 'user'
+  void router.push({ path: '/agreement', query: { type } })
+}
+</script>
+
+<style scoped lang="scss">
+.login-page {
+  min-height: 100vh;
+  padding: 0 var(--app-space-6);
+  background: var(--app-color-bg-card);
+
+  &__brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: var(--app-space-8) 0 var(--app-space-6);
+  }
+
+  &__logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    border-radius: var(--app-radius-xl);
+    color: #fff;
+    font-size: 30px;
+    font-weight: var(--app-font-weight-bold);
+    background: linear-gradient(135deg, var(--app-color-primary), var(--app-color-warning));
+  }
+
+  &__title {
+    margin: var(--app-space-3) 0 0;
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-2xl);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__subtitle {
+    margin: var(--app-space-1) 0 0;
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-sm);
+  }
+
+  &__tabs {
+    margin-bottom: var(--app-space-3);
+  }
+
+  &__field {
+    margin-bottom: var(--app-space-3);
+    border-radius: var(--app-radius-md);
+    background: var(--app-color-bg-page);
+  }
+
+  &__hint {
+    margin: -6px 0 var(--app-space-3);
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+  }
+
+  &__agreement {
+    margin: var(--app-space-2) 0 var(--app-space-4);
+  }
+
+  &__agreement-text {
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+
+  &__agreement-link {
+    color: var(--app-color-info);
+    text-decoration: none;
+  }
+
+  &__submit {
+    margin-bottom: var(--app-space-4);
+  }
+
+  &__unified {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-sm);
+  }
+
+  &__unified-tag {
+    margin-left: var(--app-space-1);
+    padding: 1px 6px;
+    border-radius: var(--app-radius-sm);
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+    background: var(--app-color-bg-page);
+  }
+}
+</style>

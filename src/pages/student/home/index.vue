@@ -1,0 +1,363 @@
+<template>
+  <div class="home">
+    <!-- 顶部：交付点定位 + 自取/配送切换 -->
+    <div class="home__top">
+      <div class="home__locate" role="button" @click="pointSheetShow = true">
+        <van-icon name="location-o" color="var(--app-color-primary)" />
+        <span class="home__locate-text app-ellipsis">{{ pointLabel }}</span>
+        <van-icon name="arrow-down" size="12" color="var(--app-color-text-3)" />
+      </div>
+      <div class="home__switch">
+        <FulfillSwitch v-model="homeStore.fulfillType" />
+      </div>
+      <div class="home__mine" role="button" @click="goUser">
+        <van-icon name="user-o" size="18" color="var(--app-color-text-2)" />
+      </div>
+    </div>
+
+    <!-- 搜索入口（批次 2-1：只读模式，点击跳独立搜索页） -->
+    <SearchBar readonly @click="goSearch" />
+
+    <!-- 金刚区 + Banner（二期 1-1：前端本地配置，后端补接口后切换数据源） -->
+    <CategoryIcons :categories="HOME_CATEGORIES" />
+    <HomeBanner :banners="HOME_BANNERS" />
+
+    <!-- 分类 tab + 排序 -->
+    <div class="home__filters">
+      <div class="home__categories">
+        <CategoryTabs :items="categories" :active="activeCategory" @change="onCategoryChange" />
+      </div>
+      <button class="home__sort" type="button" @click="sortSheetShow = true">
+        {{ currentSortText }}
+        <van-icon name="arrow-down" size="10" color="var(--app-color-text-3)" />
+      </button>
+    </div>
+
+    <!-- 列表区（下拉刷新 + 上拉加载） -->
+    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+      <LoadingSkeleton v-if="showSkeleton" type="card" />
+
+      <template v-else-if="showError">
+        <van-empty image="network" description="网络异常，请检查网络连接">
+          <van-button size="small" type="primary" round @click="query">重新加载</van-button>
+        </van-empty>
+      </template>
+
+      <EmptyState
+        v-else-if="visibleShops.length === 0"
+        :icon="keyword ? 'search' : 'default'"
+        :description="keyword ? '没有找到相关档口' : '暂无可展示的档口'"
+      />
+
+      <template v-else>
+        <div class="home__list">
+          <ShopCard
+            v-for="shop in visibleShops"
+            :key="shop.id"
+            :shop="shop"
+            :image="shop.imageUrl ?? undefined"
+            :status="shop.status"
+            :packing-fee-cents="shop.packingFeeCents"
+            :delivery-fee-cents="shop.deliveryFeeCents"
+            :min-order-cents="shop.minOrderCents"
+            :deliverable="shop.deliverable ?? true"
+            :reason="shop.reason ?? null"
+            :rating="shop.rating ?? null"
+            :monthly-sales="shop.monthlySales ?? null"
+            :distance-text="distanceTextOf(shop)"
+            :promotion-text="promotionTagOf(shop.minOrderCents)?.text ?? null"
+            class="home__shop"
+            @click="goShop(shop.id)"
+          />
+        </div>
+        <van-list
+          v-model:loading="listLoading"
+          :finished="listFinished"
+          :immediate-check="false"
+          finished-text="没有更多了"
+          @load="onLoadMore"
+        />
+      </template>
+    </van-pull-refresh>
+
+    <!-- 交付点选择 -->
+    <DeliveryPointSheet
+      v-model:show="pointSheetShow"
+      :points="points ?? []"
+      :active-id="homeStore.selectedPointId"
+      @select="onSelectPoint"
+    />
+
+    <!-- 排序面板 -->
+    <van-action-sheet
+      v-model:show="sortSheetShow"
+      :actions="sortOptions"
+      cancel-text="取消"
+      @select="onSortSelect"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useRequest } from '@/api/useRequest'
+import { getDeliveryPoints, getShopList } from '@/api/browse'
+import { useHomeStore } from '@/store/home'
+import { productCategoryTextOf } from '@/constants/enums'
+import { distanceMeters, formatDistance } from '@/utils/geo'
+import { promotionTagOf } from '@/utils/coupon'
+import {
+  CategoryIcons,
+  CategoryTabs,
+  DeliveryPointSheet,
+  EmptyState,
+  FulfillSwitch,
+  HomeBanner,
+  LoadingSkeleton,
+  SearchBar,
+  ShopCard,
+} from '@/components'
+import { HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
+import type { CategoryTabItem } from '@/components/business/CategoryTabs.vue'
+import type { Shop } from '@/types/browse'
+
+const router = useRouter()
+const homeStore = useHomeStore()
+
+// ---------- 交付点 ----------
+const { data: points } = useRequest(getDeliveryPoints)
+const pointSheetShow = ref(false)
+
+const pointLabel = computed(() => {
+  const point = points.value?.find((p) => p.id === homeStore.selectedPointId)
+  return point?.name ?? '选择交付点'
+})
+
+function onSelectPoint(id: number): void {
+  homeStore.selectPoint(id)
+  void query() // 交付点变化：重查（后端按点计算 deliverable）
+}
+
+// ---------- 搜索 / 分类 / 排序 ----------
+const keyword = ref('')
+
+// 分类数据源：V3 后端已补 shop.category，由门店列表数据派生分类项（全部 + 去重）
+const categories = computed<CategoryTabItem[]>(() => {
+  const list = shops.value ?? []
+  const seen = new Map<string, string>()
+  for (const shop of list) {
+    if (shop.category && !seen.has(shop.category)) {
+      seen.set(shop.category, productCategoryTextOf(shop.category))
+    }
+  }
+  return [
+    { key: 'ALL', text: '全部' },
+    ...Array.from(seen.entries()).map(([key, text]) => ({ key, text })),
+  ]
+})
+const activeCategory = ref('ALL')
+
+function onCategoryChange(key: string): void {
+  activeCategory.value = key
+  resetPage() // 本地过滤分类：重置本地分页即可，无需重新请求
+}
+
+type SortKey = 'default' | 'minOrder' | 'deliveryFee'
+const sortBy = ref<SortKey>('default')
+const sortOptions = [
+  { name: '综合排序', value: 'default' as SortKey },
+  { name: '起送价最低', value: 'minOrder' as SortKey },
+  { name: '配送费最低', value: 'deliveryFee' as SortKey },
+]
+const sortSheetShow = ref(false)
+
+const currentSortText = computed(
+  () => sortOptions.find((o) => o.value === sortBy.value)?.name ?? '综合排序',
+)
+
+function onSortSelect(action: { value: SortKey }): void {
+  sortBy.value = action.value
+  sortSheetShow.value = false
+  resetPage()
+}
+
+// ---------- 档口查询 ----------
+const { data: shops, loading, error, run } = useRequest(getShopList, { manual: true })
+
+async function query(): Promise<void> {
+  resetPage()
+  await run({
+    keyword: keyword.value.trim() || undefined,
+    deliveryPointId: homeStore.selectedPointId ?? undefined,
+  })
+}
+
+// ---------- 本地分页（后端无分页参数；每批 10 条增量渲染） ----------
+const PAGE_SIZE = 10
+const visibleCount = ref(PAGE_SIZE)
+const listLoading = ref(false)
+
+function resetPage(): void {
+  visibleCount.value = PAGE_SIZE
+}
+
+/** 本地排序（评分/销量无数据源，仅起送价/配送费可用）+ 分类过滤 */
+const sortedShops = computed(() => {
+  let list = shops.value ?? []
+  // 分类过滤（本地：shops 已含全量/搜索结果）
+  if (activeCategory.value !== 'ALL') {
+    list = list.filter((s) => s.category === activeCategory.value)
+  }
+  if (sortBy.value === 'minOrder') {
+    return [...list].sort((a, b) => a.minOrderCents - b.minOrderCents)
+  }
+  if (sortBy.value === 'deliveryFee') {
+    return [...list].sort((a, b) => a.deliveryFeeCents - b.deliveryFeeCents)
+  }
+  return list
+})
+
+const visibleShops = computed(() => sortedShops.value.slice(0, visibleCount.value))
+const listFinished = computed(() => visibleCount.value >= sortedShops.value.length)
+
+function onLoadMore(): void {
+  visibleCount.value = Math.min(visibleCount.value + PAGE_SIZE, sortedShops.value.length)
+  listLoading.value = false
+}
+
+// ---------- 三态推导 ----------
+const showSkeleton = computed(() => loading.value && !shops.value)
+const showError = computed(() => error.value !== null && !shops.value)
+
+// ---------- 下拉刷新 ----------
+const refreshing = ref(false)
+async function onRefresh(): Promise<void> {
+  await query()
+  refreshing.value = false
+}
+
+// ---------- 距离（V3 门店已补 lng/lat：复用 utils/geo 球面距离；同 GCJ-02 坐标系直算无需转换） ----------
+function distanceTextOf(shop: Shop): string | undefined {
+  // 未选交付点：无距离基准，隐藏
+  const point = points.value?.find((p) => p.id === homeStore.selectedPointId)
+  if (!point) return undefined
+  // 门店坐标缺失（后端返回 NULL）：降级显示「距离未知」（V3 契约要求）
+  if (shop.lng === null || shop.lng === undefined || shop.lat === null || shop.lat === undefined) {
+    return '距离未知'
+  }
+  const meters = distanceMeters(
+    { lng: shop.lng, lat: shop.lat },
+    { lng: point.lng, lat: point.lat },
+  )
+  // 坐标非法（geo.ts 校验拦截）同样降级
+  return formatDistance(meters) ?? '距离未知'
+}
+
+// ---------- 跳转档口详情 ----------
+function goShop(id: number): void {
+  void router.push(`/student/shop/${id}`)
+}
+
+// ---------- 个人中心入口（未登录由守卫拦截跳登录） ----------
+function goUser(): void {
+  void router.push('/student/user')
+}
+
+// ---------- 搜索页入口（批次 2-1） ----------
+function goSearch(): void {
+  void router.push('/student/search')
+}
+
+// ---------- 搜索防抖已在 SearchBar 内部（300ms），此处 watch 触发查询 ----------
+watch(keyword, () => {
+  void query()
+})
+
+onMounted(() => {
+  void query()
+})
+</script>
+
+<style scoped lang="scss">
+.home {
+  min-height: 100vh;
+  padding-bottom: var(--app-space-6);
+  background: var(--app-color-bg-page);
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--app-space-2) var(--app-space-4);
+    background: var(--app-color-bg-card);
+  }
+
+  &__locate {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    margin-right: var(--app-space-3);
+    cursor: pointer;
+  }
+
+  &__locate-text {
+    max-width: 140px;
+    margin: 0 var(--app-space-1);
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-md);
+    font-weight: var(--app-font-weight-medium);
+  }
+
+  &__switch {
+    width: 176px;
+    flex-shrink: 0;
+  }
+
+  &__mine {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin-left: var(--app-space-2);
+    border-radius: 50%;
+    background: var(--app-color-bg-page);
+    cursor: pointer;
+  }
+
+  &__filters {
+    display: flex;
+    align-items: center;
+    background: var(--app-color-bg-card);
+  }
+
+  &__categories {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__sort {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    margin-right: var(--app-space-4);
+    padding: var(--app-space-1) 0;
+    border: none;
+    color: var(--app-color-text-2);
+    font-size: var(--app-font-sm);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  &__list {
+    padding: var(--app-space-2) var(--app-space-3) 0;
+  }
+
+  &__shop {
+    margin-bottom: var(--app-space-2);
+  }
+}
+</style>

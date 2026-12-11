@@ -1,0 +1,21 @@
+// Vant 主题桥接：--van-* 引用设计 token（--app-*），保证 Vant 组件与自研组件同源
+// tokens.css 必须在 main.ts 中先于本文件（index.scss）引入
+// 注：stylelint --fix 对含 var() 的自定义属性存在重复插入 bug，本文件跳过自动修复
+/* stylelint-disable */
+
+:root {
+  --van-primary-color: var(--app-color-primary);
+  --van-success-color: var(--app-color-success);
+  --van-danger-color: var(--app-color-danger);
+  --van-warning-color: var(--app-color-warning);
+
+  // 圆角
+  --van-radius-sm: var(--app-radius-sm);
+  --van-radius-md: var(--app-radius-md);
+  --van-radius-lg: var(--app-radius-lg);
+
+  // 字号
+  --van-font-size-sm: var(--app-font-sm);
+  --van-font-size-md: var(--app-font-md);
+  --van-font-size-lg: var(--app-font-lg);
+}

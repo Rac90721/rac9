@@ -1,0 +1,449 @@
+<template>
+  <div class="order-detail">
+    <van-nav-bar title="订单详情" left-arrow fixed placeholder @click-left="goBack" />
+
+    <LoadingSkeleton v-if="showSkeleton" type="detail" />
+    <template v-else-if="showError">
+      <van-empty image="network" description="网络异常，请检查网络连接">
+        <van-button size="small" type="primary" round @click="refresh">重新加载</van-button>
+      </van-empty>
+    </template>
+
+    <template v-else-if="detail">
+      <!-- 状态头 + 待支付倒计时 -->
+      <div class="order-detail__status">
+        <OrderStatusTag :status="detail.order.status" size="lg" />
+        <div v-if="canPay" class="order-detail__countdown">
+          支付剩余
+          <span class="order-detail__countdown-num" :class="{ 'order-detail__countdown-num--urgent': remaining < 60 }">
+            {{ countdownText }}
+          </span>
+        </div>
+      </div>
+
+      <!-- 配送信息 + 收货码 -->
+      <van-cell-group inset title="配送信息">
+        <van-cell title="交付点" :value="detail.order.deliveryPointName" />
+        <van-cell title="配送时段" :value="`${detail.order.bizDate} ${detail.order.timeWindow}`" />
+        <van-cell v-if="detail.order.promiseWindow" title="承诺送达" :value="detail.order.promiseWindow" />
+        <van-cell
+          v-if="showRecvCode"
+          title="收货码（向骑手出示）"
+        >
+          <template #value>
+            <span class="order-detail__recv-code">{{ detail.deliveryTask?.recvCode }}</span>
+          </template>
+        </van-cell>
+      </van-cell-group>
+
+      <!-- 商品明细 -->
+      <van-cell-group inset title="商品明细">
+        <van-cell
+          v-for="item in detail.items"
+          :key="item.id"
+          :title="item.skuName"
+          :label="item.refundedCents > 0 ? `已退 ${formatCents(item.refundedCents)}` : ''"
+        >
+          <template #value>
+            <div class="order-detail__item-value">
+              <span class="order-detail__item-price">{{ formatCents(item.unitPriceCents, { showSymbol: false }) }}</span>
+              <span class="order-detail__item-qty">×{{ item.qty }}</span>
+              <Money :cents="item.lineAmountCents" size="md" />
+            </div>
+          </template>
+        </van-cell>
+      </van-cell-group>
+
+      <!-- 费用明细 -->
+      <van-cell-group inset title="费用明细">
+        <van-cell title="商品小计">
+          <template #value><Money :cents="detail.order.itemAmountCents" size="md" /></template>
+        </van-cell>
+        <van-cell title="打包费">
+          <template #value><Money :cents="detail.order.packingFeeCents" size="md" /></template>
+        </van-cell>
+        <van-cell title="配送费">
+          <template #value><Money :cents="detail.order.deliveryFeeCents" size="md" /></template>
+        </van-cell>
+        <van-cell title="合计">
+          <template #value><Money :cents="detail.order.totalCents" size="lg" color="price" /></template>
+        </van-cell>
+      </van-cell-group>
+
+      <!-- 售后进度（V3 afterSales：学生端可见处理进度） -->
+      <van-cell-group v-if="(detail.afterSales ?? []).length > 0" inset title="售后进度">
+        <van-cell
+          v-for="sale in detail.afterSales ?? []"
+          :key="sale.id"
+          :title="`${afterSaleTypeTextOf(sale.type)} · ${afterSaleStatusText(sale.status)}`"
+          :label="`${sale.reason ?? ''} ${formatTime(sale.createdAt)}`"
+        >
+          <template #value>
+            <Money
+              v-if="sale.proposedAmountCents !== null && sale.proposedAmountCents !== undefined"
+              :cents="sale.proposedAmountCents"
+              size="md"
+              color="price"
+            />
+          </template>
+        </van-cell>
+      </van-cell-group>
+
+      <!-- 退款信息（如有） -->
+      <van-cell-group v-if="detail.refunds.length > 0" inset title="退款信息">
+        <van-cell
+          v-for="refund in detail.refunds"
+          :key="refund.refundNo"
+          :title="refundText(refund.status)"
+          :label="formatTime(refund.createdAt)"
+        >
+          <template #value><Money :cents="refund.amountCents" size="md" color="price" /></template>
+        </van-cell>
+      </van-cell-group>
+
+      <!-- 订单时间轴 -->
+      <van-cell-group inset title="订单动态">
+        <div class="order-detail__timeline">
+          <div
+            v-for="(event, index) in detail.timeline"
+            :key="event.eventNo"
+            class="order-detail__timeline-item"
+            :class="{ 'order-detail__timeline-item--last': index === detail.timeline.length - 1 }"
+          >
+            <div class="order-detail__timeline-dot" :class="{ 'order-detail__timeline-dot--active': index === detail.timeline.length - 1 }" />
+            <div class="order-detail__timeline-body">
+              <div class="order-detail__timeline-text">{{ timelineActorTextOf(event.actor) }} · {{ timelineActionTextOf(event.action) }}</div>
+              <div v-if="eventDetailText(event)" class="order-detail__timeline-detail">{{ eventDetailText(event) }}</div>
+              <div class="order-detail__timeline-time">{{ formatTime(event.createdAt) }}</div>
+            </div>
+          </div>
+        </div>
+      </van-cell-group>
+
+      <!-- 取消原因 -->
+      <van-cell-group v-if="detail.order.cancelReason" inset title="取消原因">
+        <van-cell :value="detail.order.cancelReason" />
+      </van-cell-group>
+
+      <!-- 底部操作 -->
+      <BottomBar>
+        <div class="order-detail__meta">
+          <span>下单时间 {{ formatTime(detail.order.createdAt) }}</span>
+          <span class="order-detail__order-no">单号 {{ detail.order.orderNo }}</span>
+        </div>
+        <template #right>
+          <van-button
+            v-if="canCancel"
+            plain
+            round
+            class="order-detail__btn"
+            @click="onCancel"
+          >
+            取消订单
+          </van-button>
+          <van-button
+            v-if="canPay"
+            type="primary"
+            round
+            class="order-detail__btn"
+            @click="goPay"
+          >
+            去支付
+          </van-button>
+          <van-button
+            v-if="isDelivering"
+            type="primary"
+            round
+            class="order-detail__btn"
+            @click="goTrack"
+          >
+            查看配送
+          </van-button>
+          <van-button
+            v-if="isDelivered"
+            type="primary"
+            round
+            class="order-detail__btn"
+            @click="goReview"
+          >
+            去评价
+          </van-button>
+          <van-button
+            v-if="isFinished"
+            :plain="isDelivered"
+            :type="isDelivered ? 'default' : 'primary'"
+            round
+            class="order-detail__btn"
+            :loading="reordering"
+            @click="onReorder"
+          >
+            再来一单
+          </van-button>
+        </template>
+      </BottomBar>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showConfirmDialog, showToast } from 'vant'
+import { useRequest } from '@/api/useRequest'
+import { cancelOrder, getOrderDetail } from '@/api/order'
+import { useCountdown } from '@/hooks/useCountdown'
+import { usePolling } from '@/hooks/usePolling'
+import { useReorder } from '@/hooks/useReorder'
+import {
+  AFTER_SALE_TYPE_TEXT,
+  canCancelOrder,
+  canPayOrder,
+  isOrderFinished,
+  timelineActionTextOf,
+  timelineActorTextOf,
+} from '@/constants/enums'
+import { formatCents, formatTime } from '@/utils/format'
+import { BottomBar, LoadingSkeleton, Money, OrderStatusTag } from '@/components'
+import type { TimelineEvent } from '@/types/order'
+
+const route = useRoute()
+const router = useRouter()
+
+const orderId = computed(() => Number(route.params.id))
+
+const { data: detail, loading, error, refresh } = useRequest(getOrderDetail, {
+  defaultParams: [orderId.value],
+  refreshDeps: [orderId],
+})
+
+const showSkeleton = computed(() => loading.value && !detail.value)
+const showError = computed(() => error.value !== null && !detail.value)
+
+const canPay = computed(() => detail.value !== undefined && canPayOrder(detail.value.order.status))
+const canCancel = computed(() => detail.value !== undefined && canCancelOrder(detail.value.order.status))
+const isFinished = computed(() => detail.value !== undefined && isOrderFinished(detail.value.order.status))
+const isDelivering = computed(() => detail.value?.order.status === 'DELIVERING')
+const isDelivered = computed(() => detail.value?.order.status === 'DELIVERED')
+
+/** 收货码：任务存在且未终态时展示（数据字典：核销即置 null，终态键消失） */
+const showRecvCode = computed(() => {
+  const task = detail.value?.deliveryTask
+  return task !== undefined && task !== null && !!task.recvCode
+})
+
+// ---------- 待支付倒计时（要求：统一时间工具 parseTime 兼容 ISO/毫秒） ----------
+const payDeadline = computed(() => (canPay.value ? detail.value?.order.payDeadline : undefined))
+const { text: countdownText, remainingMs } = useCountdown(payDeadline)
+const remaining = computed(() => Math.floor(remainingMs.value / 1000))
+
+// ---------- 状态轮询（要求 2：节流 + 页面隐藏暂停，见 usePolling） ----------
+// 进行中订单每 3s 静默刷新；终态自动停（enabled 计算）
+const pollEnabled = computed(() => detail.value !== undefined && !isFinished.value)
+usePolling(() => void refresh(), { intervalMs: 3000, enabled: pollEnabled })
+
+// ---------- 时间轴 detail_json 展示（结构无文档，安全 parse + 金额展示） ----------
+function eventDetailText(event: TimelineEvent): string {
+  if (!event.detailJson) return ''
+  try {
+    const parsed = JSON.parse(event.detailJson) as Record<string, unknown>
+    const parts: string[] = []
+    if (typeof parsed.amountCents === 'number') parts.push(`金额 ${formatCents(parsed.amountCents)}`)
+    if (typeof parsed.refundNo === 'string') parts.push(`退款号 ${parsed.refundNo}`)
+    if (typeof parsed.reason === 'string' && parsed.reason) parts.push(String(parsed.reason))
+    if (typeof parsed.note === 'string' && parsed.note) parts.push(String(parsed.note))
+    return parts.join(' · ')
+  } catch {
+    return ''
+  }
+}
+
+// ---------- 退款状态文案 ----------
+const REFUND_STATUS_TEXT: Record<string, string> = {
+  RESERVED: '退款受理中',
+  SUBMITTED: '退款处理中',
+  SUCCESS: '退款到账',
+  FAILED: '退款失败',
+}
+function refundText(status: string): string {
+  return REFUND_STATUS_TEXT[status] ?? status
+}
+
+// ---------- 售后文案（V3 afterSales；未知值原样兜底） ----------
+function afterSaleTypeTextOf(type: string): string {
+  return AFTER_SALE_TYPE_TEXT[type as keyof typeof AFTER_SALE_TYPE_TEXT] ?? type
+}
+const AFTER_SALE_STATUS_TEXT: Record<string, string> = {
+  OPEN: '待处理',
+  PROPOSED: '客服处理中',
+  RESOLVED_REFUND: '已退款',
+  RESOLVED_TERMINATE: '已终止履约',
+  REJECTED: '已驳回',
+}
+function afterSaleStatusText(status: string): string {
+  return AFTER_SALE_STATUS_TEXT[status] ?? status
+}
+
+// ---------- 操作 ----------
+const { reordering, reorder } = useReorder()
+
+function goPay(): void {
+  if (detail.value) void router.push(`/student/pay/${detail.value.order.id}`)
+}
+
+function goTrack(): void {
+  if (detail.value) void router.push(`/student/delivery-track/${detail.value.order.id}`)
+}
+
+function goReview(): void {
+  if (detail.value) void router.push(`/student/review/${detail.value.order.id}`)
+}
+
+async function onCancel(): Promise<void> {
+  if (!detail.value) return
+  try {
+    await showConfirmDialog({
+      title: '取消订单',
+      message: '确定取消该订单吗？',
+      confirmButtonColor: 'var(--app-color-primary)',
+    })
+  } catch {
+    return
+  }
+  try {
+    await cancelOrder(detail.value.order.id, { expectedVersion: detail.value.order.version })
+    showToast('订单已取消')
+    void refresh()
+  } catch {
+    // Toast 已由请求层弹；409 版本冲突提示用户刷新
+  }
+}
+
+async function onReorder(): Promise<void> {
+  if (!detail.value) return
+  if (await reorder(detail.value.order.id)) {
+    void router.push(`/student/shop/${detail.value.order.shopId}`)
+  }
+}
+
+function goBack(): void {
+  void router.back()
+}
+</script>
+
+<style scoped lang="scss">
+.order-detail {
+  min-height: 100vh;
+  padding-bottom: 90px;
+  background: var(--app-color-bg-page);
+
+  &__status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--app-space-4);
+    background: var(--app-color-bg-card);
+    border-bottom: 1px solid var(--app-color-border);
+  }
+
+  &__countdown {
+    color: var(--app-color-text-2);
+    font-size: var(--app-font-sm);
+  }
+
+  &__countdown-num {
+    margin-left: 4px;
+    color: var(--app-color-primary);
+    font-size: var(--app-font-xl);
+    font-weight: var(--app-font-weight-bold);
+    font-variant-numeric: tabular-nums;
+
+    &--urgent {
+      color: var(--app-color-danger);
+    }
+  }
+
+  &__recv-code {
+    color: var(--app-color-primary);
+    font-size: var(--app-font-xl);
+    font-weight: var(--app-font-weight-bold);
+    letter-spacing: 2px;
+  }
+
+  &__item-value {
+    display: flex;
+    align-items: center;
+  }
+
+  &__item-price {
+    margin-right: var(--app-space-1);
+    color: var(--app-color-text-2);
+  }
+
+  &__item-qty {
+    margin-right: var(--app-space-2);
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-sm);
+  }
+
+  &__timeline {
+    padding: var(--app-space-3) var(--app-space-4);
+  }
+
+  &__timeline-item {
+    position: relative;
+    display: flex;
+    padding-bottom: var(--app-space-4);
+
+    &--last {
+      padding-bottom: 0;
+    }
+  }
+
+  &__timeline-dot {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    margin: 6px var(--app-space-3) 0 0;
+    border-radius: 50%;
+    background: var(--app-color-text-4);
+
+    &--active {
+      background: var(--app-color-primary);
+      box-shadow: 0 0 0 3px var(--app-color-primary-soft);
+    }
+  }
+
+  &__timeline-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__timeline-text {
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-md);
+  }
+
+  &__timeline-detail {
+    margin-top: 2px;
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+
+  &__timeline-time {
+    margin-top: 2px;
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+  }
+
+  &__meta {
+    display: flex;
+    flex-direction: column;
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+
+  &__btn {
+    margin-left: var(--app-space-2);
+  }
+}
+</style>

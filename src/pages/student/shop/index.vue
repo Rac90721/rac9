@@ -1,0 +1,564 @@
+<template>
+  <div class="menu-page">
+    <van-nav-bar :title="shopName" left-arrow fixed placeholder @click-left="goBack" />
+
+    <!-- 店头（二期 1-2：公告 + 评分 + 月售；无数据优雅占位） -->
+    <div v-if="menu" class="menu-page__shop">
+      <div class="menu-page__shop-name-row">
+        <span class="menu-page__shop-name app-ellipsis">{{ menu.shop.name }}</span>
+        <span v-if="shopPromotionText" class="menu-page__promotion">{{ shopPromotionText }}</span>
+      </div>
+      <div class="menu-page__shop-meta">
+        <template v-if="menu.shop.rating !== null && menu.shop.rating !== undefined">
+          <van-rate :model-value="menu.shop.rating" readonly allow-half :size="12" color="var(--app-color-warning)" />
+          <span class="menu-page__rating">{{ menu.shop.rating.toFixed(1) }}</span>
+        </template>
+        <span v-else class="menu-page__rating-placeholder">暂无评分</span>
+        <span class="menu-page__meta-divider">·</span>
+        <span v-if="menu.shop.monthlySales !== null && menu.shop.monthlySales !== undefined">
+          月售 {{ menu.shop.monthlySales }} 单
+        </span>
+        <span v-else>月售 --</span>
+        <span class="menu-page__meta-divider">·</span>
+        <span class="menu-page__fees">
+          <template v-if="menu.shop.minOrderCents > 0">
+            <Money :cents="menu.shop.minOrderCents" size="sm" precision="0" />
+            <span class="menu-page__fee-text"> 起送 · </span>
+          </template>
+          <Money :cents="menu.shop.packingFeeCents" size="sm" precision="0" />
+          <span class="menu-page__fee-text"> 打包 · </span>
+          <Money :cents="menu.shop.deliveryFeeCents" size="sm" precision="0" />
+          <span class="menu-page__fee-text"> 配送</span>
+        </span>
+      </div>
+      <!-- 公告（无数据用前端默认文案） -->
+      <van-notice-bar
+        left-icon="volume-o"
+        :scrollable="false"
+        wrapable
+        :text="menu.shop.announcement ?? '欢迎光临～出餐高峰期请耐心等候'"
+        background="var(--app-color-primary-soft)"
+        color="var(--app-color-primary-deep)"
+        class="menu-page__notice"
+      />
+    </div>
+
+    <!-- 三态 -->
+    <LoadingSkeleton v-if="showSkeleton" type="detail" />
+    <template v-else-if="showError">
+      <van-empty image="network" description="网络异常，请检查网络连接">
+        <van-button size="small" type="primary" round @click="refresh">重新加载</van-button>
+      </van-empty>
+    </template>
+    <EmptyState
+      v-else-if="groups.length === 0"
+      icon="default"
+      description="菜单暂时为空，稍后再来看看"
+    />
+
+    <!-- 点餐 / 评价 Tab（批次 3-1） -->
+    <van-tabs v-else v-model:active="activeTab" sticky offset-top="46" class="menu-page__tabs">
+      <van-tab title="点餐" />
+
+      <van-tab title="评价">
+        <ReviewPanel :shop-id="shopId" />
+      </van-tab>
+    </van-tabs>
+
+    <!-- 主体：左分类锚点 + 右菜品列表联动（仅点餐 Tab） -->
+    <div v-show="activeTab === 0" class="menu-page__body">
+      <aside class="menu-page__aside">
+        <button
+          v-for="g in groups"
+          :key="g.category"
+          class="menu-page__aside-item"
+          :class="{ 'menu-page__aside-item--active': activeCategory === g.category }"
+          type="button"
+          @click="scrollToGroup(g)"
+        >
+          {{ g.label }}
+          <van-badge v-if="cartCountOfGroup(g) > 0" :content="cartCountOfGroup(g)" />
+        </button>
+      </aside>
+
+      <main ref="listEl" class="menu-page__list" @scroll="onScroll">
+        <section
+          v-for="g in groups"
+          :key="g.category"
+          :ref="setGroupRef"
+          :data-cat="g.category"
+          class="menu-page__group"
+        >
+          <h3 class="menu-page__group-title">{{ g.label }}</h3>
+          <DishItem
+            v-for="entry in g.products"
+            :key="entry.product.id"
+            :dish="dishOf(entry)"
+            :image="undefined"
+            :status="entry.skus.every((s) => s.status !== 'ON' || s.sellable === 0) ? 'SOLD_OUT' : 'ON'"
+            :sellable="sellableOf(entry)"
+            :quantity="cart.qtyOf(entry.skus[0]?.id ?? 0)"
+            :has-specs="entry.skus.length > 1"
+            @add="(e: MouseEvent) => onAddClick(entry, e)"
+            @minus="onMinusClick(entry)"
+            @select="openSkuPopup(entry)"
+          />
+        </section>
+        <div class="menu-page__list-bottom">已经到底啦</div>
+      </main>
+    </div>
+
+    <!-- 底部购物车条（仅点餐 Tab 显示） -->
+    <CartBar
+      v-if="activeTab === 0"
+      :count="cart.count"
+      :total-cents="cart.totalCents"
+      :min-order-cents="menu?.shop.minOrderCents ?? 0"
+      @cart-click="cartPopupShow = true"
+      @checkout="goSettle"
+    />
+
+    <!-- 规格弹窗（二期 1-2：多组联动 + 加料价格追加） -->
+    <MenuSkuPopup
+      v-model:show="skuPopupShow"
+      :product="skuTarget ? { id: skuTarget.entry.product.id, name: skuTarget.entry.product.name } : null"
+      :groups="skuTarget?.groups ?? []"
+      :toppings="skuTarget?.toppings ?? []"
+      @confirm="onSkuConfirm"
+    />
+
+    <!-- 购物车弹层 -->
+    <CartPopup
+      v-model:show="cartPopupShow"
+      :lines="cart.lines"
+      @add="onCartPopupAdd"
+      @minus="cart.minus"
+      @clear="cart.clear"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { showConfirmDialog, showToast } from 'vant'
+import { useRequest } from '@/api/useRequest'
+import { getShopMenu } from '@/api/browse'
+import { getToken } from '@/utils/auth-token'
+import { promotionTagOf } from '@/utils/coupon'
+import { useCartStore, type CartLine } from '@/store/cart'
+import { productCategoryTextOf } from '@/constants/enums'
+import {
+  CartBar,
+  CartPopup,
+  DishItem,
+  EmptyState,
+  LoadingSkeleton,
+  MenuSkuPopup,
+  Money,
+  ReviewPanel,
+} from '@/components'
+import type { ShopProduct, ShopSku, SkuGroup, Topping } from '@/types/browse'
+
+const route = useRoute()
+const router = useRouter()
+const cart = useCartStore()
+
+const shopId = computed(() => Number(route.params.id))
+
+/** 点餐/评价 Tab（批次 3-1） */
+const activeTab = ref(0)
+
+// ---------- 菜单数据 ----------
+const { data: menu, loading, error, refresh } = useRequest(getShopMenu, {
+  defaultParams: [shopId.value],
+  refreshDeps: [shopId],
+})
+
+const shopName = computed(() => menu.value?.shop.name ?? '档口')
+
+/** 店头满减标签（演示规则 promotionTagOf，按起送额推导） */
+const shopPromotionText = computed(() =>
+  menu.value ? (promotionTagOf(menu.value.shop.minOrderCents)?.text ?? null) : null,
+)
+
+const showSkeleton = computed(() => loading.value && !menu.value)
+const showError = computed(() => error.value !== null && !menu.value)
+
+// ---------- 分组视图（商品按 category 分组挂 skus） ----------
+interface GroupEntry {
+  product: ShopProduct
+  skus: ShopSku[]
+}
+interface Group {
+  category: string
+  label: string
+  products: GroupEntry[]
+}
+
+const groups = computed<Group[]>(() => {
+  if (!menu.value) return []
+  const map = new Map<string, GroupEntry[]>()
+  for (const product of menu.value.products) {
+    const skus = menu.value.skus.filter((s) => s.productId === product.id)
+    if (skus.length === 0) continue
+    const list = map.get(product.category) ?? []
+    list.push({ product, skus })
+    map.set(product.category, list)
+  }
+  return Array.from(map.entries()).map(([category, products]) => ({
+    category,
+    label: productCategoryTextOf(category),
+    products,
+  }))
+})
+
+/** 菜品条目展示用的代表规格：多规格取最低价（在售优先） */
+function dishOf(entry: GroupEntry): { id: number; name: string; priceCents: number } {
+  const onSale = entry.skus.filter((s) => s.status === 'ON' && s.sellable > 0)
+  const pool = onSale.length > 0 ? onSale : entry.skus
+  const cheapest = pool.reduce((min, s) => (s.priceCents < min.priceCents ? s : min))
+  return { id: cheapest.id, name: entry.product.name, priceCents: cheapest.priceCents }
+}
+
+/** 展示用可售量：多规格取最大可售 */
+function sellableOf(entry: GroupEntry): number {
+  return Math.max(0, ...entry.skus.map((s) => (s.status === 'ON' ? s.sellable : 0)))
+}
+
+// ---------- 加购（登录拦截 + 跨店冲突处理 + 飞入动画） ----------
+function addToCart(line: Omit<CartLine, 'qty'>, qty: number, event?: MouseEvent): boolean {
+  // 游客可浏览菜单，但加购必须登录（守卫白名单之外的交互级拦截）
+  if (!getToken()) {
+    showToast('请先登录')
+    void router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return false
+  }
+  const result = cart.add(line, qty)
+  if (result === 'conflict') {
+    void showConfirmDialog({
+      title: '提示',
+      message: '购物车里有其他档口的商品，加入本店商品前将清空原购物车，是否继续？',
+      confirmButtonColor: 'var(--app-color-primary)',
+    })
+      .then(() => {
+        cart.clear()
+        cart.add(line, qty)
+        if (event) flyToCart(event)
+      })
+      .catch(() => {
+        // 取消：不处理
+      })
+    return false
+  }
+  if (event) flyToCart(event)
+  return true
+}
+
+/** 单规格 + 按钮：直接加购 */
+function onAddClick(entry: GroupEntry, event: MouseEvent): void {
+  if (entry.skus.length > 1) {
+    openSkuPopup(entry)
+    return
+  }
+  const sku = entry.skus[0]
+  if (!sku) return
+  addToCart(
+    {
+      shopId: shopId.value,
+      skuId: sku.id,
+      skuName: sku.name,
+      productId: entry.product.id,
+      productName: entry.product.name,
+      priceCents: sku.priceCents,
+      sellable: sku.sellable,
+    },
+    1,
+    event,
+  )
+}
+
+/** 减购：找该商品下购物车中已有数量的 sku 行 */
+function onMinusClick(entry: GroupEntry): void {
+  const inCart = entry.skus.find((s) => cart.qtyOf(s.id) > 0)
+  if (inCart) cart.minus(inCart.id)
+}
+
+// ---------- 规格弹窗（二期 1-2：多分组 + 加料） ----------
+interface SkuTarget {
+  entry: GroupEntry
+  groups: SkuGroup[]
+  toppings: Topping[]
+}
+
+const skuPopupShow = ref(false)
+const skuTarget = ref<SkuTarget | null>(null)
+
+/** 分组数据：优先取 menu.skuGroups（后端未来扩展）；缺失时降级单组「规格」 */
+function groupsOf(entry: GroupEntry): SkuGroup[] {
+  const fromMenu = (menu.value?.skuGroups ?? []).filter((g) =>
+    g.skus.some((s) => entry.skus.some((e) => e.id === s.id)),
+  )
+  return fromMenu.length > 0 ? fromMenu : [{ name: '规格', skus: entry.skus }]
+}
+
+function openSkuPopup(entry: GroupEntry): void {
+  skuTarget.value = {
+    entry,
+    groups: groupsOf(entry),
+    toppings: menu.value?.toppings ?? [],
+  }
+  skuPopupShow.value = true
+}
+
+function onSkuConfirm(payload: {
+  skuId: number
+  qty: number
+  toppings: Record<number, number>
+  unitPriceCents: number
+}): void {
+  const target = skuTarget.value
+  if (!target) return
+  const entry = target.entry
+  const sku = entry.skus.find((s) => s.id === payload.skuId)
+  if (!sku) return
+  addToCart(
+    {
+      shopId: shopId.value,
+      skuId: sku.id,
+      skuName: sku.name,
+      productId: entry.product.id,
+      productName: entry.product.name,
+      priceCents: payload.unitPriceCents, // 含加料的组合单价（分）
+      sellable: sku.sellable,
+      toppings: Object.keys(payload.toppings).length > 0 ? payload.toppings : undefined,
+    },
+    payload.qty,
+  )
+}
+
+// ---------- 购物车弹层：+ 按钮（沿用该行数据） ----------
+function onCartPopupAdd(skuId: number): void {
+  const line = cart.lines.find((l) => l.skuId === skuId)
+  if (line) cart.add({ ...line }, 1) // 同店行不会冲突
+}
+
+// ---------- 加购抛物线飞入动画（二期 1-2：贝塞尔抛物线，小球飞向购物车图标） ----------
+function flyToCart(event: MouseEvent): void {
+  const target = document.querySelector('.cart-bar__icon-wrap')
+  if (!target) return
+  const end = target.getBoundingClientRect()
+  const dx = end.left + end.width / 2 - event.clientX
+  const dy = end.top + end.height / 2 - event.clientY
+
+  const ball = document.createElement('div')
+  ball.className = 'fly-ball'
+  ball.style.left = `${event.clientX - 6}px`
+  ball.style.top = `${event.clientY - 6}px`
+  // 抛物线控制参数由 CSS 变量传入（keyframes 读取 --fly-dx/--fly-dy）
+  ball.style.setProperty('--fly-dx', `${dx}px`)
+  ball.style.setProperty('--fly-dy', `${dy}px`)
+  document.body.appendChild(ball)
+  setTimeout(() => ball.remove(), 500)
+}
+
+// ---------- 左分类锚点 + 右列表滚动联动 ----------
+const listEl = ref<HTMLElement | null>(null)
+const groupEls = ref<HTMLElement[]>([])
+const activeCategory = ref('')
+
+function setGroupRef(el: unknown): void {
+  if (el instanceof HTMLElement && !groupEls.value.includes(el)) groupEls.value.push(el)
+}
+
+function onScroll(): void {
+  const el = listEl.value
+  if (!el) return
+  let current = groups.value[0]?.category ?? ''
+  for (const g of groups.value) {
+    const section = groupEls.value.find((s) => s.dataset.cat === g.category)
+    if (section && section.offsetTop - el.scrollTop <= 120) current = g.category
+  }
+  activeCategory.value = current
+}
+
+function scrollToGroup(g: Group): void {
+  const el = listEl.value
+  const section = groupEls.value.find((s) => s.dataset.cat === g.category)
+  if (!el || !section) return
+  el.scrollTo({ top: section.offsetTop - 4, behavior: 'smooth' })
+}
+
+/** 分类角标：该组商品在购物车中的总数量 */
+function cartCountOfGroup(g: Group): number {
+  return g.products.reduce(
+    (sum, entry) => sum + entry.skus.reduce((s, sku) => s + cart.qtyOf(sku.id), 0),
+    0,
+  )
+}
+
+// ---------- 结算 ----------
+function goSettle(): void {
+  if (cart.isEmpty) return
+  if (menu.value && cart.totalCents < menu.value.shop.minOrderCents) {
+    showToast(`还差 ¥${((menu.value.shop.minOrderCents - cart.totalCents) / 100).toFixed(2)} 起送`)
+    return
+  }
+  void router.push(`/student/settle/${shopId.value}`)
+}
+
+function goBack(): void {
+  void router.back()
+}
+
+onBeforeUnmount(() => {
+  // 清理未及时移除的飞行动画元素
+  document.querySelectorAll('.fly-ball').forEach((el) => el.remove())
+})
+</script>
+
+<style scoped lang="scss">
+.menu-page {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  background: var(--app-color-bg-page);
+
+  &__shop {
+    padding: var(--app-space-3) var(--app-space-4);
+    background: var(--app-color-bg-card);
+    border-bottom: 1px solid var(--app-color-border);
+  }
+
+  &__shop-name-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: var(--app-space-1);
+  }
+
+  &__shop-name {
+    flex: 1;
+    min-width: 0;
+    margin-right: var(--app-space-1);
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-xl);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__promotion {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: var(--app-radius-sm);
+    color: #fff;
+    font-size: var(--app-font-xs);
+    background: linear-gradient(90deg, var(--app-color-price), var(--app-color-primary));
+  }
+
+  &__shop-meta {
+    display: flex;
+    align-items: center;
+    margin-bottom: var(--app-space-2);
+    color: var(--app-color-text-2);
+    font-size: var(--app-font-sm);
+
+    :deep(.van-rate) {
+      margin-right: 2px;
+    }
+  }
+
+  &__rating {
+    margin-right: var(--app-space-1);
+    color: var(--app-color-warning);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__rating-placeholder {
+    color: var(--app-color-text-3);
+  }
+
+  &__meta-divider {
+    margin: 0 var(--app-space-2);
+    color: var(--app-color-text-4);
+  }
+
+  &__fees {
+    display: flex;
+    align-items: center;
+  }
+
+  &__fee-text {
+    color: var(--app-color-text-3);
+  }
+
+  &__notice {
+    border-radius: var(--app-radius-md);
+    overflow: hidden;
+  }
+
+  &__body {
+    display: flex;
+    flex: 1;
+    min-height: 0; // flex 容器内滚动关键
+  }
+
+  &__aside {
+    flex-shrink: 0;
+    width: 84px;
+    overflow-y: auto;
+    background: var(--app-color-bg-page);
+    padding-bottom: 140px; // 预留底栏空间
+  }
+
+  &__aside-item {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: var(--app-space-4) var(--app-space-2);
+    border: none;
+    color: var(--app-color-text-2);
+    font-size: var(--app-font-sm);
+    background: transparent;
+    cursor: pointer;
+
+    &--active {
+      color: var(--app-color-primary);
+      font-weight: var(--app-font-weight-bold);
+      background: var(--app-color-bg-card);
+      border-left: 3px solid var(--app-color-primary);
+    }
+
+    :deep(.van-badge) {
+      margin-left: 4px;
+    }
+  }
+
+  &__list {
+    position: relative;
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 140px; // 预留购物车条高度
+    background: var(--app-color-bg-card);
+    box-sizing: border-box;
+  }
+
+  &__group-title {
+    // 二期 1-2：分类标题吸顶（右侧滚动容器内 sticky）
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0;
+    padding: var(--app-space-3) var(--app-space-4) var(--app-space-1);
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-md);
+    font-weight: var(--app-font-weight-bold);
+    background: var(--app-color-bg-card);
+  }
+
+  &__list-bottom {
+    padding: var(--app-space-4) 0;
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+    text-align: center;
+  }
+}
+</style>

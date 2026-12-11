@@ -1,0 +1,236 @@
+<template>
+  <div
+    class="shop-card"
+    :class="{
+      'shop-card--disabled': !deliverable || isResting,
+    }"
+    role="button"
+    @click="onClick"
+  >
+    <div class="shop-card__img">
+      <AppImage :src="image" :alt="shop.name">
+        <template #fallback>
+          <div class="shop-card__placeholder">{{ firstChar }}</div>
+        </template>
+      </AppImage>
+      <span v-if="isResting" class="shop-card__badge">休息中</span>
+      <span v-else-if="!deliverable" class="shop-card__badge">{{ reason || '暂不可送' }}</span>
+    </div>
+
+    <div class="shop-card__info">
+      <div class="shop-card__name-row">
+        <span class="shop-card__name app-ellipsis">{{ shop.name }}</span>
+        <span v-if="promotionText" class="shop-card__promotion">{{ promotionText }}</span>
+      </div>
+
+      <!-- 评分/月售：后端暂无字段，有值才渲染 -->
+      <div v-if="rating !== null || monthlySales !== null" class="shop-card__meta">
+        <span v-if="rating !== null" class="shop-card__rating">★ {{ rating.toFixed(1) }}</span>
+        <span v-if="monthlySales !== null" class="shop-card__sales">月售 {{ monthlySales }}</span>
+      </div>
+
+      <div class="shop-card__fees">
+        <template v-if="minOrderCents > 0">
+          <Money :cents="minOrderCents" size="sm" precision="0" />
+          <span class="shop-card__fee-text"> 起送 · </span>
+        </template>
+        <template v-if="packingFeeCents !== undefined">
+          <Money :cents="packingFeeCents" size="sm" precision="0" />
+          <span class="shop-card__fee-text"> 打包 · </span>
+        </template>
+        <template v-if="deliveryFeeCents !== undefined">
+          <Money :cents="deliveryFeeCents" size="sm" precision="0" />
+          <span class="shop-card__fee-text"> 配送</span>
+        </template>
+        <span v-if="etaText" class="shop-card__eta">{{ etaText }}</span>
+      </div>
+    </div>
+
+    <div v-if="distanceText" class="shop-card__distance">{{ distanceText }}</div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import AppImage from '@/components/common/AppImage.vue'
+import Money from '@/components/common/Money.vue'
+
+interface Props {
+  /** 最小展示契约：不绑死 Shop 全量类型 */
+  shop: { id: number; name: string }
+  /** 门店图；空或加载失败 → 首字渐变占位（懒加载 loading=lazy） */
+  image?: string
+  /** 营业状态；非 OPEN 视为休息（置灰 + 角标） */
+  status?: string
+  packingFeeCents?: number
+  deliveryFeeCents?: number
+  /** 0 = 无起送门槛，不展示 */
+  minOrderCents?: number
+  /** 是否可送（缺省 true）；false 时整卡置灰但仍可点击 */
+  deliverable?: boolean
+  /** 不可送原因（如「无可用配送时段」） */
+  reason?: string | null
+  /** 评分（后端暂无字段，有值才渲染） */
+  rating?: number | null
+  /** 月售（后端暂无字段，有值才渲染） */
+  monthlySales?: number | null
+  /** 预计送达文案（后端暂无字段，有值才渲染） */
+  etaText?: string | null
+  /** 距离文案（门店无坐标，由父级计算后传入；后端暂无字段） */
+  distanceText?: string | null
+  /** 满减标签文案（如「满20减2」，由 promotionTagOf 计算传入；红底白字） */
+  promotionText?: string | null
+  onClick?: () => void
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  image: undefined,
+  status: 'OPEN',
+  packingFeeCents: undefined,
+  deliveryFeeCents: undefined,
+  minOrderCents: 0,
+  deliverable: true,
+  reason: null,
+  rating: null,
+  monthlySales: null,
+  etaText: null,
+  distanceText: null,
+  promotionText: null,
+  onClick: undefined,
+})
+
+const firstChar = computed(() => props.shop.name.trim().charAt(0) || '店')
+
+const isResting = computed(() => props.status !== 'OPEN')
+</script>
+
+<style scoped lang="scss">
+.shop-card {
+  display: flex;
+  align-items: center;
+  padding: var(--app-space-3) var(--app-space-4);
+  background: var(--app-color-bg-card);
+  border-radius: var(--app-radius-lg);
+  cursor: pointer;
+
+  &:active {
+    opacity: 0.85;
+  }
+
+  &--disabled {
+    filter: grayscale(0.9);
+    opacity: 0.7;
+  }
+
+  &__img {
+    position: relative;
+    flex-shrink: 0;
+    width: 64px;
+    height: 64px;
+    margin-right: var(--app-space-3);
+
+    img {
+      width: 100%;
+      height: 100%;
+      border-radius: var(--app-radius-md);
+      object-fit: cover;
+    }
+  }
+
+  // 首字渐变占位（无图 / 加载失败）
+  &__placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--app-radius-md);
+    color: #fff;
+    font-size: var(--app-font-xl);
+    font-weight: var(--app-font-weight-bold);
+    background: linear-gradient(135deg, var(--app-color-primary), var(--app-color-warning));
+  }
+
+  &__badge {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    padding: 2px 6px;
+    border-radius: var(--app-radius-sm);
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+    background: var(--app-color-bg-page);
+    border: 1px solid var(--app-color-border);
+    white-space: nowrap;
+  }
+
+  &__info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__name-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: var(--app-space-1);
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    margin-right: var(--app-space-1);
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-lg);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__promotion {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: var(--app-radius-sm);
+    color: #fff;
+    font-size: var(--app-font-xs);
+    background: linear-gradient(90deg, var(--app-color-price), var(--app-color-primary));
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    margin-bottom: 2px;
+    font-size: var(--app-font-xs);
+  }
+
+  &__rating {
+    color: var(--app-color-warning);
+  }
+
+  &__sales {
+    margin-left: var(--app-space-2);
+    color: var(--app-color-text-3);
+  }
+
+  &__fees {
+    display: flex;
+    align-items: center;
+    color: var(--app-color-text-2);
+    font-size: var(--app-font-sm);
+  }
+
+  &__fee-text {
+    color: var(--app-color-text-3);
+    margin-right: 2px;
+  }
+
+  &__eta {
+    margin-left: var(--app-space-2);
+    color: var(--app-color-text-3);
+  }
+
+  &__distance {
+    flex-shrink: 0;
+    margin-left: var(--app-space-2);
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+}
+</style>

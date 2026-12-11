@@ -1,0 +1,66 @@
+// 全局样式入口（Tailwind preflight 已关闭，此处做最小基础重置，不影响 Vant）
+// 设计 token 在 tokens.css（main.ts 引入，保证 --app-* 先于组件样式生效）
+@use './vant-theme';
+@use './mixins.scss' as *;
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  height: 100%;
+}
+
+// 价格文本
+.app-price {
+  color: var(--app-color-price);
+  font-weight: var(--app-font-weight-bold);
+}
+
+// 文本省略工具类
+.app-ellipsis {
+  @include ellipsis(1);
+}
+
+.app-ellipsis-2 {
+  @include ellipsis(2);
+}
+
+// 加购抛物线飞入动画小球（JS 动态创建并注入 --fly-dx/--fly-dy，
+// keyframes 中段抬升 70px 形成抛物线弧，末端缩小淡出）
+.fly-ball {
+  position: fixed;
+  z-index: 300;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--app-color-primary);
+  box-shadow: 0 2px 6px rgba(255, 107, 53, 0.4);
+  pointer-events: none;
+  animation: fly-parabola 0.45s cubic-bezier(0.45, 0, 0.65, 0.6) forwards;
+}
+
+@keyframes fly-parabola {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 1;
+  }
+
+  55% {
+    transform: translate(calc(var(--fly-dx, 0) * 0.5), calc(var(--fly-dy, 0) * 0.35 - 70px)) scale(0.75);
+    opacity: 0.9;
+  }
+
+  100% {
+    transform: translate(var(--fly-dx, 0), var(--fly-dy, 0)) scale(0.25);
+    opacity: 0.25;
+  }
+}
