@@ -14,16 +14,34 @@ import { createMockState, handle } from '../tests/e2e/mock/handlers'
 /** 与真实后端 15s 超时无关：mock 直接同步返回 */
 const mockState = createMockState()
 
+/**
+ * 拼接并解析请求路径（纯函数，可单测）。
+ * 注意：axios adapter 收到的 config.baseURL 是相对路径（如 '/api/v1'），
+ * 不能直接作为 new URL 的 base（相对 base 会抛 TypeError——线上 Mock 失效的根因）；
+ * 统一用固定绝对 base 解析出 pathname 与 query。
+ */
+export function buildMockPath(baseURL: string | undefined, url: string | undefined): {
+  path: string
+  query: Record<string, string>
+} {
+  const raw = `${baseURL ?? ''}${url ?? ''}`
+  let parsed: URL
+  try {
+    parsed = new URL(raw, 'http://mock.local')
+  } catch {
+    parsed = new URL('http://mock.local/')
+  }
+  const query: Record<string, string> = {}
+  parsed.searchParams.forEach((value, key) => {
+    query[key] = value
+  })
+  return { path: parsed.pathname, query }
+}
+
 export const axiosMockAdapter: AxiosAdapter = async (
   config: InternalAxiosRequestConfig,
 ): Promise<AxiosResponse> => {
-  const url = new URL(config.url ?? '', config.baseURL ?? 'http://localhost')
-  const path = url.pathname
-
-  const query: Record<string, string> = {}
-  url.searchParams.forEach((value, key) => {
-    query[key] = value
-  })
+  const { path, query } = buildMockPath(config.baseURL, config.url)
 
   let body: unknown = config.data
   if (typeof body === 'string') {

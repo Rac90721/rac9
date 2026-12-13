@@ -47,6 +47,12 @@ export interface Shop {
   /** 档口联系电话 */
   phone?: string | null
 
+  // ---- V4 后端超集（rac9 适配后新增，有值才渲染）----
+  /** 商家公告 */
+  announcement?: string | null
+  /** 预计送达时长（分钟） */
+  etaMinutes?: number | null
+
   // ---- 仍无数据源：预留，有值才渲染 ----
   /** 评分（0~5） */
   rating?: number | null
@@ -99,6 +105,8 @@ export interface ShopProduct {
   name: string
   category: ProductCategory
   status: string
+  /** 商品描述（V4 后端新增；NULL 时键消失） */
+  description?: string | null
 }
 
 /** GET /shops/{id}/menu → skus 元素 */
@@ -112,6 +120,8 @@ export interface ShopSku {
   sellable: number
   /** ON / SOLD_OUT / OFF（接口已排除 OFF，SOLD_OUT 会出现） */
   status: string
+  /** 规格图（V4 后端新增；NULL 时键消失，前端走占位） */
+  imageUrl?: string | null
 }
 
 /** GET /shops/{id}/menu 响应 */

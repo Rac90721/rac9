@@ -46,6 +46,15 @@ describe('Banner 配置：完整性校验', () => {
     }
   })
 
+  it('图片为 SVG data URI（零外链图床，防线上碎图回归）', () => {
+    for (const banner of HOME_BANNERS) {
+      expect(banner.imageUrl).toBeTruthy()
+      expect(banner.imageUrl).toMatch(/^data:image\/svg\+xml,/)
+      // 不含任何 http(s) 外链（防 HTTPS 混合内容与国内不可达图床）
+      expect(banner.imageUrl).not.toMatch(/^https?:\/\//)
+    }
+  })
+
   it('id 唯一', () => {
     const ids = HOME_BANNERS.map((b) => b.id)
     expect(new Set(ids).size).toBe(ids.length)

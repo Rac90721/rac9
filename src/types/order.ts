@@ -3,7 +3,7 @@
  * 本轮先覆盖请求层示例所需；完整订单类型随订单页任务补全。
  */
 
-/** POST /orders 请求体（V3：quoteId + 备注/餐具随单提交） */
+/** POST /orders 请求体（V3：quoteId + 备注/餐具随单提交；V4：takeType 落库透传） */
 export interface CreateOrderParams {
   quoteId: number
   /** 订单备注（≤200 字，后端 V3 新增字段） */
@@ -11,10 +11,15 @@ export interface CreateOrderParams {
   /** 餐具份数 0-5（后端 V3 新增字段） */
   utensils?: number
   /**
-   * 优惠券 id（批次 4-1 演示级：后端暂无优惠体系，该字段当前被后端忽略；
-   * 后端优惠接口落地后参与服务端计价，见《后端终极催办清单》#16）
+   * 优惠券 id（后端 V4 已实现服务端计价：券行 id ≥100 + 前端本地券 id 1-4 compat 映射，
+   * 与前端 calcTotalWithCoupon 同式同值）
    */
   couponId?: number
+  /**
+   * 取餐方式（V4 后端新增，演示期字段透传；自取完整履约口径待产品确认，
+   * 前端 FulfillSwitch 自取开关仍禁用，实际只发 DELIVERY）
+   */
+  takeType?: 'DELIVERY' | 'SELF_PICKUP'
 }
 
 /** POST /orders 响应 */
@@ -152,6 +157,12 @@ export interface OrderDetail {
     payDeadline?: string | null
     cancelReason?: string | null
     createdAt: string
+    /** 取餐方式（V4 后端新增回显） */
+    takeType?: string | null
+    /** 券抵扣金额（分，V4 后端超集：用券订单回显） */
+    discountCents?: number | null
+    /** 使用的券 id（V4 后端超集） */
+    couponId?: number | null
   }
   items: OrderItem[]
   timeline: TimelineEvent[]

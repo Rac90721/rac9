@@ -7,6 +7,7 @@
  *   TODO: 等待后端评价接口后仅替换本文件实现（页面层无感知）。
  */
 import dayjs from 'dayjs'
+import { svgPlaceholderDataUri } from '@/constants/svg-placeholder'
 import type {
   CreateReviewInput,
   CreateReviewResult,
@@ -15,9 +16,21 @@ import type {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** 评价图片（picsum 稳定种子图，AppImage/预览组件渲染） */
+/** 评价图片（SVG data URI：零外部图床依赖，AppImage/预览组件渲染） */
 function reviewImage(seed: string, index: number) {
-  return { id: index, url: `https://picsum.photos/seed/${seed}-${index}/300/300` }
+  const palettes: Array<[string, string]> = [
+    ['#FF9A62', '#FF6B35'],
+    ['#F6A6C1', '#F0719B'],
+    ['#7ED9A0', '#43C26E'],
+    ['#9DB8FF', '#6E8EF7'],
+    ['#FFC46B', '#FF9F43'],
+  ]
+  const icons: Array<'bowl' | 'cup' | 'bag' | 'star' | 'bottle'> = ['bowl', 'cup', 'bag', 'star', 'bottle']
+  const seedNum = (seed.length + index * 7) % palettes.length
+  return {
+    id: index,
+    url: svgPlaceholderDataUri(palettes[seedNum] ?? palettes[0], icons[index % icons.length] ?? 'star', 300, 300),
+  }
 }
 
 /** 逼真评价种子（按 shopId 切片轮换，保证各档口都有内容） */
