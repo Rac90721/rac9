@@ -20,6 +20,7 @@ declare module 'vue' {
     CartPopup: typeof import('./components/business/CartPopup.vue')['default']
     CategoryIcons: typeof import('./components/business/CategoryIcons.vue')['default']
     CategoryTabs: typeof import('./components/business/CategoryTabs.vue')['default']
+    ContactFloatButton: typeof import('./components/business/ContactFloatButton.vue')['default']
     CouponSelectSheet: typeof import('./components/business/CouponSelectSheet.vue')['default']
     DeliveryPointSheet: typeof import('./components/business/DeliveryPointSheet.vue')['default']
     DeliverySlotSheet: typeof import('./components/business/DeliverySlotSheet.vue')['default']

@@ -125,6 +125,9 @@
         <van-cell :value="detail.order.cancelReason" />
       </van-cell-group>
 
+      <!-- 联系商家悬浮入口（IM 客服，扩展模块） -->
+      <ContactFloatButton v-if="detail" :order-id="detail.order.id" />
+
       <!-- 底部操作 -->
       <BottomBar>
         <div class="order-detail__meta">
@@ -203,7 +206,7 @@ import {
   timelineActorTextOf,
 } from '@/constants/enums'
 import { formatCents, formatTime } from '@/utils/format'
-import { BottomBar, LoadingSkeleton, Money, OrderStatusTag } from '@/components'
+import { BottomBar, ContactFloatButton, LoadingSkeleton, Money, OrderStatusTag } from '@/components'
 import type { TimelineEvent } from '@/types/order'
 
 const route = useRoute()

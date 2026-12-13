@@ -124,6 +124,9 @@
         </div>
       </template>
 
+      <!-- 联系商家悬浮入口（IM 客服，扩展模块） -->
+      <ContactFloatButton v-if="detail" :order-id="detail.order.id" />
+
       <!-- 联系档口（V3 shop.phone：取号 tel 拨出；无号降级提示） -->
       <div class="track-page__section">
         <van-cell-group inset>
@@ -142,7 +145,7 @@ import { useDeliveryTrack } from '@/hooks/useDeliveryTrack'
 import { useShopStore } from '@/store/shop'
 import { formatTime } from '@/utils/format'
 import { parseGeoString } from '@/utils/geo'
-import { AmapRoute, LoadingSkeleton, RiderCard } from '@/components'
+import { AmapRoute, ContactFloatButton, LoadingSkeleton, RiderCard } from '@/components'
 
 const route = useRoute()
 const router = useRouter()

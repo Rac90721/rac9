@@ -121,6 +121,12 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/student/review/index.vue'),
         meta: { title: '发表评价' },
       },
+      {
+        path: 'chat/:orderId',
+        name: 'StudentChat',
+        component: () => import('@/pages/student/chat/index.vue'),
+        meta: { title: '在线客服' },
+      },
     ],
   },
 

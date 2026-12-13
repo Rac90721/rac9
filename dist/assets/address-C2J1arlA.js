@@ -1,0 +1,1 @@
+import{av as r,a7 as t,az as d,aA as n,a6 as u}from"./index-DhXj8nvo.js";function A(s){return r(t.ADDRESSES,void 0,s)}function c(s,e){return u(t.ADDRESSES,s,e)}function o(s,e,a){return n(t.addressItem(s),e,a)}function f(s,e){return d(t.addressItem(s),e)}async function D(s){return o(s,{isDefault:!0})}export{c,f as d,A as g,D as s,o as u};
