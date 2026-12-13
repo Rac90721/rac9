@@ -18,8 +18,9 @@
     <!-- 搜索入口（批次 2-1：只读模式，点击跳独立搜索页） -->
     <SearchBar readonly @click="goSearch" />
 
-    <!-- 金刚区 + Banner（二期 1-1：前端本地配置，后端补接口后切换数据源） -->
+    <!-- 金刚区 + 限时秒杀 + Banner -->
     <CategoryIcons :categories="HOME_CATEGORIES" />
+    <FlashSaleBar :items="FLASH_SALE_ITEMS" />
     <HomeBanner :banners="HOME_BANNERS" />
 
     <!-- 分类 tab + 排序 -->
@@ -65,7 +66,7 @@
             :rating="shop.rating ?? null"
             :monthly-sales="shop.monthlySales ?? null"
             :distance-text="distanceTextOf(shop)"
-            :promotion-text="promotionTagOf(shop.minOrderCents)?.text ?? null"
+            :promotions="buildShopPromotions(shop)"
             class="home__shop"
             @click="goShop(shop.id)"
           />
@@ -78,6 +79,9 @@
           @load="onLoadMore"
         />
       </template>
+
+      <!-- 猜你喜欢（批次 3：双列瀑布流，列表之后） -->
+      <GuessLikeGrid :items="GUESS_LIKE_ITEMS" />
     </van-pull-refresh>
 
     <!-- 交付点选择 -->
@@ -106,19 +110,21 @@ import { getDeliveryPoints, getShopList } from '@/api/browse'
 import { useHomeStore } from '@/store/home'
 import { productCategoryTextOf } from '@/constants/enums'
 import { distanceMeters, formatDistance } from '@/utils/geo'
-import { promotionTagOf } from '@/utils/coupon'
 import {
   CategoryIcons,
   CategoryTabs,
   DeliveryPointSheet,
   EmptyState,
+  FlashSaleBar,
   FulfillSwitch,
+  GuessLikeGrid,
   HomeBanner,
   LoadingSkeleton,
   SearchBar,
   ShopCard,
 } from '@/components'
-import { HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
+import { FLASH_SALE_ITEMS, GUESS_LIKE_ITEMS, HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
+import { buildShopPromotions } from '@/utils/promotion'
 import type { CategoryTabItem } from '@/components/business/CategoryTabs.vue'
 import type { Shop } from '@/types/browse'
 

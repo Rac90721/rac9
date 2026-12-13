@@ -26,6 +26,29 @@ export interface HomeCategory {
   keyword: string
 }
 
+/** 限时秒杀商品（批次 3） */
+export interface FlashSaleItem {
+  id: number
+  name: string
+  imageUrl: string
+  /** 原价（分，划线展示） */
+  originalPriceCents: number
+  /** 秒杀价（分） */
+  flashPriceCents: number
+  shopId: number
+}
+
+/** 猜你喜欢单品（批次 3，双列瀑布流） */
+export interface GuessLikeItem {
+  id: number
+  name: string
+  imageUrl: string
+  priceCents: number
+  /** 推荐理由（如「98% 的人回购」） */
+  reason: string
+  shopId: number
+}
+
 export interface HomeBannerItem {
   id: string
   title: string

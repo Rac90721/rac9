@@ -20,13 +20,19 @@
     <div class="shop-card__info">
       <div class="shop-card__name-row">
         <span class="shop-card__name app-ellipsis">{{ shop.name }}</span>
-        <span v-if="promotionText" class="shop-card__promotion">{{ promotionText }}</span>
       </div>
 
       <!-- 评分/月售：后端暂无字段，有值才渲染 -->
       <div v-if="rating !== null || monthlySales !== null" class="shop-card__meta">
         <span v-if="rating !== null" class="shop-card__rating">★ {{ rating.toFixed(1) }}</span>
         <span v-if="monthlySales !== null" class="shop-card__sales">月售 {{ monthlySales }}</span>
+      </div>
+
+      <!-- 营销标签行（批次 3：横向滚动，红底白字） -->
+      <div v-if="mergedPromotions.length > 0" class="shop-card__promotions">
+        <span v-for="tag in mergedPromotions" :key="tag" class="shop-card__promotion-tag">
+          {{ tag }}
+        </span>
       </div>
 
       <div class="shop-card__fees">
@@ -80,6 +86,8 @@ interface Props {
   distanceText?: string | null
   /** 满减标签文案（如「满20减2」，由 promotionTagOf 计算传入；红底白字） */
   promotionText?: string | null
+  /** 营销标签数组（批次 3：满减/免配送费/首单立减等，横向滚动展示） */
+  promotions?: string[]
   onClick?: () => void
 }
 
@@ -96,7 +104,15 @@ const props = withDefaults(defineProps<Props>(), {
   etaText: null,
   distanceText: null,
   promotionText: null,
+  promotions: () => [],
   onClick: undefined,
+})
+
+/** 合并标签：兼容旧 promotionText 单标签 + 新 promotions 数组（去重保序） */
+const mergedPromotions = computed(() => {
+  const tags = [...props.promotions]
+  if (props.promotionText) tags.unshift(props.promotionText)
+  return Array.from(new Set(tags))
 })
 
 const firstChar = computed(() => props.shop.name.trim().charAt(0) || '店')
@@ -184,7 +200,19 @@ const isResting = computed(() => props.status !== 'OPEN')
     font-weight: var(--app-font-weight-bold);
   }
 
-  &__promotion {
+  &__promotions {
+    display: flex;
+    gap: 4px;
+    margin-top: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  &__promotion-tag {
     flex-shrink: 0;
     padding: 1px 6px;
     border-radius: var(--app-radius-sm);

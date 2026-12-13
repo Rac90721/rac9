@@ -3,8 +3,8 @@
  * 前端本地配置：后端暂无金刚区分类/Banner 接口，配置化便于后续切换为接口数据。
  * 网络图使用稳定种子图服务（picsum.photos），AppImage 加载失败自动走渐变插画兜底。
  */
-import { BANNER_IMAGES } from '@/constants/unsplash'
-import type { HomeBannerItem, HomeCategory } from '@/types/home'
+import { BANNER_IMAGES, unsplashUrl } from '@/constants/unsplash'
+import type { FlashSaleItem, GuessLikeItem, HomeBannerItem, HomeCategory } from '@/types/home'
 
 /** 金刚区：8 个分类（图标为 CategoryIcons 组件内 SVG 集，渐变为大厂风轻渐变） */
 export const HOME_CATEGORIES: HomeCategory[] = [
@@ -22,6 +22,94 @@ export const HOME_CATEGORIES: HomeCategory[] = [
 export function categoryKeywordOf(key: string): string {
   return HOME_CATEGORIES.find((c) => c.key === key)?.keyword ?? ''
 }
+
+/** 限时秒杀商品（批次 3：高质量真实图，倒计时到当日 24 点） */
+export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
+  {
+    id: 1,
+    name: '宫保鸡丁饭',
+    imageUrl: unsplashUrl('photo-1526318896980-cf78c088247c', 300, 240, 65),
+    originalPriceCents: 1500,
+    flashPriceCents: 990,
+    shopId: 1,
+  },
+  {
+    id: 2,
+    name: '珍珠奶茶（中杯）',
+    imageUrl: unsplashUrl('photo-1558857563-b371033873b8', 300, 240, 65),
+    originalPriceCents: 1200,
+    flashPriceCents: 690,
+    shopId: 2,
+  },
+  {
+    id: 3,
+    name: '拉面套餐',
+    imageUrl: unsplashUrl('photo-1569718212165-3a8278d5f624', 300, 240, 65),
+    originalPriceCents: 1800,
+    flashPriceCents: 1290,
+    shopId: 2,
+  },
+  {
+    id: 4,
+    name: '汉堡薯条双人餐',
+    imageUrl: unsplashUrl('photo-1568901346375-23c9450c58cd', 300, 240, 65),
+    originalPriceCents: 2200,
+    flashPriceCents: 1580,
+    shopId: 1,
+  },
+]
+
+/** 猜你喜欢单品（批次 3：双列瀑布流，图片高度错落） */
+export const GUESS_LIKE_ITEMS: GuessLikeItem[] = [
+  {
+    id: 1,
+    name: '黄焖鸡米饭 · 标准份',
+    imageUrl: unsplashUrl('photo-1547592180-85f173990554', 400, 320, 70),
+    priceCents: 1380,
+    reason: '98% 的人回购',
+    shopId: 1,
+  },
+  {
+    id: 2,
+    name: '芒果冰沙',
+    imageUrl: unsplashUrl('photo-1553530666-ba11a7da3888', 400, 480, 70),
+    priceCents: 880,
+    reason: '夏日必点',
+    shopId: 2,
+  },
+  {
+    id: 3,
+    name: '黑椒牛肉面',
+    imageUrl: unsplashUrl('photo-1569718212165-3a8278d5f624', 400, 320, 70),
+    priceCents: 1580,
+    reason: '好评如潮',
+    shopId: 2,
+  },
+  {
+    id: 4,
+    name: '轻食沙拉碗',
+    imageUrl: unsplashUrl('photo-1546069901-ba9599a7e63c', 400, 480, 70),
+    priceCents: 1180,
+    reason: '减脂搭档',
+    shopId: 1,
+  },
+  {
+    id: 5,
+    name: '草莓奶油松饼',
+    imageUrl: unsplashUrl('photo-1567620905732-2d1ec7ab7445', 400, 320, 70),
+    priceCents: 1680,
+    reason: '下午茶人气王',
+    shopId: 2,
+  },
+  {
+    id: 6,
+    name: '芝士汉堡',
+    imageUrl: unsplashUrl('photo-1568901346375-23c9450c58cd', 400, 480, 70),
+    priceCents: 1280,
+    reason: '本月销量 TOP1',
+    shopId: 1,
+  },
+]
 
 /** Banner：校园活动位（3 张轮播；Unsplash 真实美食图，AppImage 骨架屏 + 插画兜底） */
 export const HOME_BANNERS: HomeBannerItem[] = [
