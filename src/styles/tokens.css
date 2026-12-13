@@ -1,35 +1,36 @@
 /**
- * 设计 Token（CSS 变量）
+ * 设计 Token（CSS 变量）· 精装修版
  * 命名规范：--app-{类别}-{层级}
- * 基准：390px 设计稿（postcss-px-to-viewport viewportWidth=390，本文件内 px 同样自动换算 vw）
+ * 基准：390px 设计稿（postcss-px-to-viewport viewportWidth=390）
  * 组件样式一律引用这些变量，不写死色值/字号；Vant 变量在 vant-theme.scss 桥接同源。
  */
 :root {
   /* ── 颜色：主色校园橙 #FF6B35 ── */
-  --app-color-primary: #ff6b35; /* 主色：按钮/高亮 */
-  --app-color-primary-soft: #fff1e8; /* 主色浅底：标签/选中态 */
-  --app-color-primary-deep: #e5531f; /* 按压态 */
+  --app-color-primary: #ff6b35;
+  --app-color-primary-soft: #fff1e8;
+  --app-color-primary-deep: #e5531f;
   --app-color-success: #07c160;
   --app-color-success-soft: #e8f8ef;
-  --app-color-warning: #ff9f43; /* 待支付等 */
+  --app-color-warning: #ff9f43;
   --app-color-warning-soft: #fff5e8;
   --app-color-danger: #ee0a24;
   --app-color-danger-soft: #fdecee;
-  --app-color-info: #4a90e2; /* 待接单/配送中 */
+  --app-color-info: #4a90e2;
   --app-color-info-soft: #eaf3fc;
-  --app-color-price: #ff4d1c; /* 金额强调（比主色更深，保证可读性） */
+  --app-color-price: #ff4d1c;
 
-  /* ── 中性色 ── */
-  --app-color-text-1: #1f2329; /* 主文本 */
-  --app-color-text-2: #646a73; /* 次级文本 */
+  /* ── 中性色（柔黑系，避免纯黑）── */
+  --app-color-text-title: #16181d; /* 大标题强调 */
+  --app-color-text-1: #23262c; /* 主文本 */
+  --app-color-text-2: #62666d; /* 次级文本 */
   --app-color-text-3: #8f959e; /* 辅助/占位 */
   --app-color-text-4: #c0c4cc; /* 禁用 */
   --app-color-border: #ebedf0;
-  --app-color-bg-page: #f5f6f7;
+  --app-color-bg-page: #f7f8fa; /* 极浅灰白页面底 */
   --app-color-bg-card: #fff;
   --app-color-mask: rgb(0 0 0 / 60%);
 
-  /* ── 字号 ── */
+  /* ── 字号（拉开层级）── */
   --app-font-xs: 11px;
   --app-font-sm: 12px;
   --app-font-md: 14px;
@@ -39,13 +40,16 @@
   --app-font-3xl: 24px;
   --app-font-weight-regular: 400;
   --app-font-weight-medium: 500;
-  --app-font-weight-bold: 600;
+  --app-font-weight-bold: 700;
 
-  /* ── 圆角 ── */
-  --app-radius-sm: 4px;
+  /* 价格数字字体：DIN 近似线（无外部字体文件，系统栈降级） */
+  --app-font-price: 'DIN Alternate', 'Arial Narrow', 'Helvetica Neue', arial, sans-serif;
+
+  /* ── 圆角（小卡 12 / 大卡 16）── */
+  --app-radius-sm: 6px;
   --app-radius-md: 8px;
-  --app-radius-lg: 12px;
-  --app-radius-xl: 16px;
+  --app-radius-lg: 12px; /* 卡片标准 */
+  --app-radius-xl: 16px; /* 大卡/弹层 */
 
   /* ── 间距 ── */
   --app-space-1: 4px;
@@ -56,10 +60,11 @@
   --app-space-6: 24px;
   --app-space-8: 32px;
 
-  /* ── 阴影 ── */
-  --app-shadow-card: 0 2px 8px rgb(31 35 41 / 4%); /* 卡片 */
-  --app-shadow-popup: 0 8px 24px rgb(31 35 41 / 12%); /* 弹层 */
-  --app-shadow-nav: 0 -2px 8px rgb(31 35 41 / 6%); /* 底栏 */
+  /* ── 阴影（多层柔和，去生硬感）── */
+  --app-shadow-card: 0 4px 12px rgb(31 35 41 / 5%), 0 1px 2px rgb(31 35 41 / 4%);
+  --app-shadow-card-hover: 0 8px 20px rgb(31 35 41 / 8%), 0 2px 4px rgb(31 35 41 / 5%);
+  --app-shadow-popup: 0 12px 32px rgb(31 35 41 / 14%), 0 4px 8px rgb(31 35 41 / 6%);
+  --app-shadow-nav: 0 -2px 10px rgb(31 35 41 / 5%);
 
   /* ── 安全区 ── */
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);

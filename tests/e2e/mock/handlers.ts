@@ -5,6 +5,7 @@
  * 数据对齐 V3 后端真实响应契约（snake_case 行 + camelCase 手工字段混用、non_null 语义）。
  */
 import dayjs from 'dayjs'
+import { DISH_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
 
 export interface MockState {
   orderCount: number
@@ -64,9 +65,9 @@ export function handle(
   }
   if (method === 'GET' && path === '/api/v1/shops') {
     const allShops = [
-      { id: 1, campus_id: 1, name: '第一食堂快餐', status: 'OPEN', image_url: null, lng: 113.9352, lat: 22.5489, category: 'FOOD', phone: '0755-86010001', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, deliverable: true, reason: '可送' },
-      { id: 2, campus_id: 1, name: '二食堂套餐窗口', status: 'OPEN', image_url: null, lng: 113.9398, lat: 22.5502, category: 'FOOD', phone: '0755-86010002', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, deliverable: true, reason: '可送' },
-      { id: 3, campus_id: 1, name: '校园便利店', status: 'OPEN', image_url: null, lng: 113.9415, lat: 22.5471, category: 'RETAIL', phone: '0755-86010003', packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, deliverable: true, reason: '可送' },
+      { id: 1, campus_id: 1, name: '第一食堂快餐', status: 'OPEN', image_url: SHOP_COVERS[1], lng: 113.9352, lat: 22.5489, category: 'FOOD', phone: '0755-86010001', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, deliverable: true, reason: '可送' },
+      { id: 2, campus_id: 1, name: '二食堂套餐窗口', status: 'OPEN', image_url: SHOP_COVERS[2], lng: 113.9398, lat: 22.5502, category: 'FOOD', phone: '0755-86010002', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, deliverable: true, reason: '可送' },
+      { id: 3, campus_id: 1, name: '校园便利店', status: 'OPEN', image_url: SHOP_COVERS[3], lng: 113.9415, lat: 22.5471, category: 'RETAIL', phone: '0755-86010003', packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, deliverable: true, reason: '可送' },
     ]
     // 商家搜索：模糊匹配（keyword 包含于店名）
     const kw = (query.keyword ?? '').trim()
@@ -89,13 +90,13 @@ export function handle(
         { id: 5, name: '珍珠奶茶', category: 'FOOD', status: 'ON' },
       ],
       skus: [
-        { id: 3, product_id: 3, name: '微辣', price_cents: 1300, sellable: 25, status: 'ON' },
-        { id: 4, product_id: 4, name: '550ml', price_cents: 200, sellable: 50, status: 'ON' },
-        { id: 51, product_id: 5, name: '中杯', price_cents: 900, sellable: 40, status: 'ON' },
-        { id: 52, product_id: 5, name: '大杯', price_cents: 1200, sellable: 40, status: 'ON' },
-        { id: 53, product_id: 5, name: '去冰', price_cents: 0, sellable: 99, status: 'ON' },
-        { id: 54, product_id: 5, name: '少冰', price_cents: 0, sellable: 99, status: 'ON' },
-        { id: 55, product_id: 5, name: '正常冰', price_cents: 0, sellable: 99, status: 'ON' },
+        { id: 3, product_id: 3, name: '微辣', price_cents: 1300, sellable: 25, status: 'ON', image_url: DISH_IMAGES[3] },
+        { id: 4, product_id: 4, name: '550ml', price_cents: 200, sellable: 50, status: 'ON', image_url: DISH_IMAGES[4] },
+        { id: 51, product_id: 5, name: '中杯', price_cents: 900, sellable: 40, status: 'ON', image_url: DISH_IMAGES[5] },
+        { id: 52, product_id: 5, name: '大杯', price_cents: 1200, sellable: 40, status: 'ON', image_url: DISH_IMAGES[5] },
+        { id: 53, product_id: 5, name: '去冰', price_cents: 0, sellable: 99, status: 'ON', image_url: DISH_IMAGES[5] },
+        { id: 54, product_id: 5, name: '少冰', price_cents: 0, sellable: 99, status: 'ON', image_url: DISH_IMAGES[5] },
+        { id: 55, product_id: 5, name: '正常冰', price_cents: 0, sellable: 99, status: 'ON', image_url: DISH_IMAGES[5] },
       ],
       sku_groups: [
         {

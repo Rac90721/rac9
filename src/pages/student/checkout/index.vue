@@ -125,10 +125,12 @@ const showSkeleton = computed(() => loading.value && !detail.value)
 const showError = computed(() => error.value !== null && !detail.value)
 
 // 非待支付状态进入：提示并跳详情（已支付/已关闭等）
+// 守卫：仅在收银台路由上生效（防止支付成功后路由已切换、params 变化导致的 NaN 跳转）
 watch(
   () => detail.value?.order.status,
   (status) => {
     if (status !== undefined && !canPayOrder(status)) {
+      if (!route.path.startsWith('/student/pay/')) return
       showToast('订单状态已变化')
       void router.replace(`/student/order-detail/${orderId.value}`)
     }

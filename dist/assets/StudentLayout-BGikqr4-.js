@@ -1,1 +1,0 @@
-import{d as o,s as t,v as n,a as s,L as r}from"./index-DhXj8nvo.js";const a={class:"min-h-screen bg-gray-50"},i=o({__name:"StudentLayout",setup(c){return(_,m)=>{const e=r("router-view");return t(),n("div",a,[s(e)])}}});export{i as default};

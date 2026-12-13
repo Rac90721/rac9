@@ -53,19 +53,21 @@ const decimalPart = computed(() => {
 
 <style scoped lang="scss">
 .money {
-  font-weight: var(--app-font-weight-medium);
+  font-family: var(--app-font-price); // 价格数字：DIN 近似线
+  font-weight: var(--app-font-weight-bold);
   line-height: 1;
+  letter-spacing: 0.3px;
 
   &--sm {
     font-size: var(--app-font-sm);
   }
 
   &--md {
-    font-size: var(--app-font-md);
+    font-size: var(--app-font-lg);
   }
 
   &--lg {
-    font-size: var(--app-font-lg);
+    font-size: var(--app-font-xl);
   }
 
   &--xl {
@@ -85,12 +87,14 @@ const decimalPart = computed(() => {
   }
 
   &__symbol {
-    font-size: 0.75em;
+    font-family: inherit;
+    font-size: 0.7em;
+    font-weight: var(--app-font-weight-medium);
     margin-right: 1px;
   }
 
   &__dec {
-    font-size: 0.85em;
+    font-size: 0.82em;
   }
 }
 </style>

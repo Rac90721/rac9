@@ -118,6 +118,16 @@
         登录
       </van-button>
 
+      <!-- 一键填入测试账号（演示丝滑） -->
+      <div class="login-page__quick">
+        <button v-if="loginMode === 0" class="login-page__quick-btn" type="button" @click="fillStudent">
+          一键填入学生测试账号
+        </button>
+        <button v-else class="login-page__quick-btn" type="button" @click="fillMerchant">
+          一键填入商家测试账号
+        </button>
+      </div>
+
       <!-- 校园统一身份认证占位（后端无学号登录，UI 占位） -->
       <div class="login-page__unified">
         <span>校园统一身份认证（学号）</span>
@@ -256,6 +266,21 @@ async function onLogin(): Promise<void> {
   }
 }
 
+// ---------- 一键填入测试账号（seed 数据：见 backend-ref/sql/seed.sql） ----------
+function fillStudent(): void {
+  activeMode.value = 1 // 切到密码方式
+  phone.value = '13800000001'
+  password.value = 'student-1-2026'
+  agreed.value = true
+  showToast('已填入学生账号，直接点登录')
+}
+
+function fillMerchant(): void {
+  shopUserId.value = '10'
+  password.value = 'shop-10-2026'
+  showToast('已填入商家账号（二食堂店长），直接点登录')
+}
+
 // ---------- 协议链接 ----------
 function onAgreement(name: string): void {
   const type = name === '《隐私政策》' ? 'privacy' : 'user'
@@ -334,6 +359,22 @@ function onAgreement(name: string): void {
 
   &__submit {
     margin-bottom: var(--app-space-4);
+  }
+
+  &__quick {
+    display: flex;
+    justify-content: center;
+    margin-bottom: var(--app-space-3);
+  }
+
+  &__quick-btn {
+    padding: 4px 14px;
+    border: 1px dashed var(--app-color-primary);
+    border-radius: var(--app-radius-xl);
+    color: var(--app-color-primary);
+    font-size: var(--app-font-xs);
+    background: transparent;
+    cursor: pointer;
   }
 
   &__unified {

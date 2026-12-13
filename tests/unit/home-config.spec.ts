@@ -46,12 +46,12 @@ describe('Banner 配置：完整性校验', () => {
     }
   })
 
-  it('图片为 SVG data URI（零外链图床，防线上碎图回归）', () => {
+  it('图片为 Unsplash HTTPS 直链（真实美食图，含压缩参数；失败由 AppImage 插画兜底）', () => {
     for (const banner of HOME_BANNERS) {
       expect(banner.imageUrl).toBeTruthy()
-      expect(banner.imageUrl).toMatch(/^data:image\/svg\+xml,/)
-      // 不含任何 http(s) 外链（防 HTTPS 混合内容与国内不可达图床）
-      expect(banner.imageUrl).not.toMatch(/^https?:\/\//)
+      expect(banner.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\//)
+      expect(banner.imageUrl).toContain('auto=format')
+      expect(banner.imageUrl).toMatch(/q=\d+/) // 压缩质量档（Banner 高参数 70 / 缩略 60）
     }
   })
 

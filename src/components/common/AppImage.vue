@@ -9,6 +9,12 @@
     @error="failed = true"
     @load="failed = false"
   >
+    <!-- 加载态：shimmer 扫光骨架屏（图片加载丝滑过渡） -->
+    <template #loading>
+      <slot name="loading">
+        <div class="app-image__skeleton" />
+      </slot>
+    </template>
     <template #error>
       <slot name="fallback">
         <div class="app-image__fallback">
@@ -67,5 +73,30 @@ watch(
   height: 100%;
   background: var(--app-color-bg-page);
   border-radius: inherit;
+}
+
+// shimmer 扫光骨架屏
+.app-image__skeleton {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--app-color-bg-page);
+  border-radius: inherit;
+  overflow: hidden;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 70%), transparent);
+    transform: translateX(-100%);
+    animation: app-shimmer 1.4s infinite;
+  }
+}
+
+@keyframes app-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
 }
 </style>

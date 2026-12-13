@@ -15,6 +15,7 @@ declare module 'vue' {
     AdminOrderCard: typeof import('./components/business/AdminOrderCard.vue')['default']
     AmapRoute: typeof import('./components/business/AmapRoute.vue')['default']
     AppImage: typeof import('./components/common/AppImage.vue')['default']
+    AppTabBar: typeof import('./components/common/AppTabBar.vue')['default']
     BottomBar: typeof import('./components/common/BottomBar.vue')['default']
     CartBar: typeof import('./components/business/CartBar.vue')['default']
     CartPopup: typeof import('./components/business/CartPopup.vue')['default']

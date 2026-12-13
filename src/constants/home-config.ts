@@ -3,7 +3,7 @@
  * 前端本地配置：后端暂无金刚区分类/Banner 接口，配置化便于后续切换为接口数据。
  * 网络图使用稳定种子图服务（picsum.photos），AppImage 加载失败自动走渐变插画兜底。
  */
-import { svgPlaceholderDataUri } from '@/constants/svg-placeholder'
+import { BANNER_IMAGES } from '@/constants/unsplash'
 import type { HomeBannerItem, HomeCategory } from '@/types/home'
 
 /** 金刚区：8 个分类（图标为 CategoryIcons 组件内 SVG 集，渐变为大厂风轻渐变） */
@@ -23,13 +23,13 @@ export function categoryKeywordOf(key: string): string {
   return HOME_CATEGORIES.find((c) => c.key === key)?.keyword ?? ''
 }
 
-/** Banner：校园活动位（3 张轮播；图为 SVG data URI，零外部图床依赖） */
+/** Banner：校园活动位（3 张轮播；Unsplash 真实美食图，AppImage 骨架屏 + 插画兜底） */
 export const HOME_BANNERS: HomeBannerItem[] = [
   {
     id: 'banner-1',
     title: '开学季 · 首单立减',
     subtitle: '新同学第一单 享满 20 减 5',
-    imageUrl: svgPlaceholderDataUri(['#FF9A62', '#FF6B35'], 'bowl'),
+    imageUrl: BANNER_IMAGES.banner1,
     gradient: ['#FF7D3C', '#FF5A1F'],
     link: '/student/search?keyword=套餐',
     available: true, // 搜索页（批次 2-1）已上线
@@ -38,7 +38,7 @@ export const HOME_BANNERS: HomeBannerItem[] = [
     id: 'banner-2',
     title: '二食堂 · 午餐时段',
     subtitle: '11:00-11:30 限量窗口开放',
-    imageUrl: svgPlaceholderDataUri(['#FFB84D', '#F0719B'], 'cup'),
+    imageUrl: BANNER_IMAGES.banner2,
     gradient: ['#FF9F43', '#F0719B'],
     link: '/student/shop/2',
     available: true,
@@ -47,7 +47,7 @@ export const HOME_BANNERS: HomeBannerItem[] = [
     id: 'banner-3',
     title: '便利店 · 夜宵补给',
     subtitle: '宿舍楼下的深夜食堂',
-    imageUrl: svgPlaceholderDataUri(['#7BD3F0', '#4A6CF0'], 'bag'),
+    imageUrl: BANNER_IMAGES.banner3,
     gradient: ['#6E8EF7', '#4A6CF0'],
     link: '/student/shop/3',
     available: true,

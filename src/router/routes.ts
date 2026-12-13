@@ -43,6 +43,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { public: true, title: '搜索' },
       },
       {
+        path: 'coupons-center',
+        name: 'StudentCouponsCenter',
+        component: () => import('@/pages/student/coupons-center/index.vue'),
+        meta: { public: true, title: '神券中心' },
+      },
+      {
         path: 'shop/:id',
         name: 'StudentShop',
         component: () => import('@/pages/student/shop/index.vue'),

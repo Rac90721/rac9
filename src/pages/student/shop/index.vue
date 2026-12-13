@@ -94,7 +94,7 @@
             v-for="entry in g.products"
             :key="entry.product.id"
             :dish="dishOf(entry)"
-            :image="undefined"
+            :image="imageOf(entry)"
             :status="entry.skus.every((s) => s.status !== 'ON' || s.sellable === 0) ? 'SOLD_OUT' : 'ON'"
             :sellable="sellableOf(entry)"
             :quantity="cart.qtyOf(entry.skus[0]?.id ?? 0)"
@@ -224,6 +224,14 @@ function dishOf(entry: GroupEntry): { id: number; name: string; priceCents: numb
 /** 展示用可售量：多规格取最大可售 */
 function sellableOf(entry: GroupEntry): number {
   return Math.max(0, ...entry.skus.map((s) => (s.status === 'ON' ? s.sellable : 0)))
+}
+
+/** 菜品图：优先取代表规格的 imageUrl（Unsplash 美食图），无则走 AppImage 插画兜底 */
+function imageOf(entry: GroupEntry): string | undefined {
+  const onSale = entry.skus.filter((s) => s.status === 'ON' && s.sellable > 0)
+  const pool = onSale.length > 0 ? onSale : entry.skus
+  const withImage = pool.find((s) => s.imageUrl)
+  return withImage?.imageUrl ?? undefined
 }
 
 // ---------- 加购（登录拦截 + 跨店冲突处理 + 飞入动画） ----------

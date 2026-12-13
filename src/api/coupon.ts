@@ -11,8 +11,28 @@ import type { ClaimCouponResult, Coupon, CouponListResult } from '@/types/coupon
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** 内存状态（演示级；后端化后由服务端维护） */
-const state: Coupon[] = [
+const STORAGE_KEY = 'campus_delivery_coupons'
+
+/** 持久化读取（领取状态刷新不丢；无缓存时用种子初始化） */
+function loadState(): Coupon[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown
+      if (Array.isArray(parsed)) return parsed as Coupon[]
+    }
+  } catch {
+    // 损坏回退种子
+  }
+  return SEED_COUPONS.map((c) => ({ ...c }))
+}
+
+function persist(): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+}
+
+/** 券种子（首次初始化） */
+const SEED_COUPONS: Coupon[] = [
   {
     id: 1,
     name: '满 20 减 5',
@@ -69,18 +89,22 @@ const state: Coupon[] = [
   },
 ]
 
+/** 内存状态（演示级；后端化后由服务端维护） */
+const state: Coupon[] = loadState()
+
 /** GET 优惠券列表（mock：延时 300ms，返回内存态全量） */
 export async function getCoupons(): Promise<CouponListResult> {
   await delay(300)
   return { coupons: [...state] }
 }
 
-/** POST 领取优惠券（mock：延时 500ms，状态 AVAILABLE → OWNED） */
+/** POST 领取优惠券（mock：延时 500ms，状态 AVAILABLE → OWNED，持久化） */
 export async function claimCoupon(couponId: number): Promise<ClaimCouponResult> {
   await delay(500)
   const coupon = state.find((c) => c.id === couponId)
   if (coupon && coupon.status === 'AVAILABLE') {
     coupon.status = 'OWNED'
+    persist()
   }
   return { couponId, claimed: true }
 }
