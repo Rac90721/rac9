@@ -15,6 +15,12 @@
 
     <!-- 功能区 -->
     <van-cell-group inset class="user-page__group">
+      <van-cell title="我的会员" icon="vip-card-o" is-link @click="goMembership">
+        <template #value>
+          <span v-if="membership.isActive" class="user-page__member-active">生效中</span>
+          <span v-else class="user-page__hint">免配送费</span>
+        </template>
+      </van-cell>
       <van-cell title="我的订单" icon="orders-o" is-link @click="goOrders" />
       <van-cell title="我的优惠券" icon="coupon-o" is-link @click="goCoupons" />
       <van-cell title="收货地址管理" icon="location-o" is-link @click="goAddressList" />
@@ -34,10 +40,12 @@ import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { useUserStore } from '@/store/user'
 import { useCartStore } from '@/store/cart'
+import { useMembershipStore } from '@/store/membership'
 
 const router = useRouter()
 const userStore = useUserStore()
 const cart = useCartStore()
+const membership = useMembershipStore()
 
 // 后端登录响应无昵称/头像/学号（问题清单跟进）→ 占位展示
 const nickname = computed(() => userStore.userInfo?.nickname ?? '同学')
@@ -53,6 +61,10 @@ function goAddressList(): void {
 
 function goCoupons(): void {
   void router.push('/student/user/coupons')
+}
+
+function goMembership(): void {
+  void router.push('/student/user/membership')
 }
 
 function onContact(): void {
@@ -82,6 +94,8 @@ async function onLogout(): Promise<void> {
 function goBack(): void {
   void router.back()
 }
+
+void membership.load()
 </script>
 
 <style scoped lang="scss">
@@ -131,6 +145,16 @@ function goBack(): void {
   &__logout {
     margin-top: var(--app-space-8);
     padding: 0 var(--app-space-4);
+  }
+
+  &__member-active {
+    color: var(--app-color-warning);
+    font-size: var(--app-font-xs);
+  }
+
+  &__hint {
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
   }
 }
 </style>

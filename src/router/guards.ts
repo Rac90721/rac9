@@ -31,12 +31,18 @@ export function setupGuards(router: Router): void {
       return { path: '/login', query: { redirect: to.fullPath } }
     }
 
-    // 身份校验：学生端区域仅学生账号（商家/骑手/运营误入时提示并清会话；
-    // SHOP/RIDER/OPS 分区守卫后续按端接入）
+    // 身份校验：学生端区域仅学生账号
     if (to.path.startsWith('/student') && !userStore.isStudent) {
       showToast('请使用学生账号访问')
       userStore.clear()
       return { path: '/login', query: { redirect: '/student/home' } }
+    }
+
+    // 身份校验：商家端区域仅商家账号（批次 B-1；学生误入拦截并提示）
+    if (to.meta.requiresShop && !userStore.isShop) {
+      showToast('请使用商家账号登录')
+      userStore.clear()
+      return { path: '/login', query: { redirect: '/admin/orders' } }
     }
 
     return true

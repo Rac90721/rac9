@@ -104,6 +104,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '我的优惠券' },
       },
       {
+        path: 'user/membership',
+        name: 'StudentMembership',
+        component: () => import('@/pages/user/membership/index.vue'),
+        meta: { title: '我的会员' },
+      },
+      {
         path: 'after-sales/:orderId',
         name: 'StudentAfterSales',
         component: () => import('@/pages/student/after-sales/index.vue'),
@@ -118,12 +124,32 @@ export const routes: RouteRecordRaw[] = [
     ],
   },
 
-  // 商家端（占位）
+  // 商家端（批次 B-1：订单工作台 + 菜品管理，桌面两栏布局）
+  {
+    path: '/admin',
+    component: () => import('@/layouts/AdminLayout.vue'),
+    meta: { requiresShop: true },
+    children: [
+      { path: '', redirect: '/admin/orders' },
+      {
+        path: 'orders',
+        name: 'AdminOrders',
+        component: () => import('@/pages/admin/orders/index.vue'),
+        meta: { requiresShop: true, title: '订单工作台' },
+      },
+      {
+        path: 'menu',
+        name: 'AdminMenu',
+        component: () => import('@/pages/admin/menu/index.vue'),
+        meta: { requiresShop: true, title: '菜品管理' },
+      },
+    ],
+  },
+
+  // 兼容旧占位（保留跳转，指向商家端）
   {
     path: '/merchant',
-    name: 'MerchantPlaceholder',
-    component: () => import('@/pages/Placeholder.vue'),
-    meta: { title: '商家端' },
+    redirect: '/admin/orders',
   },
 
   // 骑手端（占位）

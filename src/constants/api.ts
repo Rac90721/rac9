@@ -18,6 +18,13 @@ export const API = {
   // 地址簿（V3）
   ADDRESSES: '/users/me/addresses',
   addressItem: (id: number) => `/users/me/addresses/${id}`,
+  // 商家端（批次 B-1，真实 merchant 接口）
+  MERCHANT_ORDERS: '/merchant/orders',
+  merchantOrder: (id: number) => `/merchant/orders/${id}`,
+  merchantOrderActions: (id: number) => `/merchant/orders/${id}/actions`,
+  merchantPickupCode: (id: number) => `/merchant/orders/${id}/pickup-code`,
+  MERCHANT_PRODUCTS: '/merchant/products',
+  merchantSku: (id: number) => `/merchant/skus/${id}`,
   // 购物车
   CART: '/cart',
   cartItem: (skuId: number) => `/cart/items/${skuId}`,

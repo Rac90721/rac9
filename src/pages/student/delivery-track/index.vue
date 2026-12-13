@@ -15,22 +15,27 @@
         <div class="track-page__status-dot" :class="{ 'track-page__status-dot--finished': finished }" />
         <div class="track-page__head-main">
           <div class="track-page__status-text">{{ statusText }}</div>
-          <div v-if="promiseWindow" class="track-page__promise">预计 {{ promiseWindow }} 送达</div>
+          <div v-if="distanceEtaText" class="track-page__promise">{{ distanceEtaText }}</div>
+          <div v-else-if="promiseWindow" class="track-page__promise">预计 {{ promiseWindow }} 送达</div>
           <div v-else-if="finished" class="track-page__promise">{{ statusText }}</div>
         </div>
       </div>
 
       <!-- ============ 配送模式（当前恒走此分支） ============ -->
       <template v-if="isDelivery">
-        <!-- 静态路线图 + 骑手位置 -->
+        <!-- 地图（批次 B-3：AmapRoute 统一入口——无 Key 静默降级 SVG，有 Key 切真地图） -->
         <div class="track-page__section">
-          <RouteMap
+          <AmapRoute
             :point="riderPoint"
             :stale="locationStale"
             :status-text="locationStatusText"
             :distance-text="riderDistanceText"
             :sharing="tracking?.sharing ?? false"
             :task-status="tracking?.taskStatus ?? detail.deliveryTask?.status ?? ''"
+            :rider-lng-lat="riderLngLat"
+            :start-lng-lat="shopLngLat"
+            :end-lng-lat="endLngLat"
+            @route-info="onRouteInfo"
           />
         </div>
 
@@ -130,19 +135,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useDeliveryTrack } from '@/hooks/useDeliveryTrack'
 import { useShopStore } from '@/store/shop'
 import { formatTime } from '@/utils/format'
-import { LoadingSkeleton, RiderCard, RouteMap } from '@/components'
+import { parseGeoString } from '@/utils/geo'
+import { AmapRoute, LoadingSkeleton, RiderCard } from '@/components'
 
 const route = useRoute()
 const router = useRouter()
 const shopStore = useShopStore()
 
 const orderId = computed(() => Number(route.params.orderId))
+
+// 门店坐标缓存（地图起点数据源）
+void shopStore.ensureLoaded()
 
 const {
   detail,
@@ -173,6 +182,39 @@ const showRecvCode = computed(() => {
 
 /** 骑手信息（非空防御：任务/骑手可能为空） */
 const rider = computed(() => detail.value?.deliveryTask?.rider ?? null)
+
+/** 路线起点：商家坐标（门店缓存，V3 shop.lng/lat；缺失 → null 降级三档定位） */
+const shopLngLat = computed(() => {
+  const shopId = detail.value?.order.shopId
+  return shopId === undefined ? null : shopStore.lngLatOf(shopId)
+})
+
+/** 路线终点：交付点坐标（"lng,lat" 字符串解析，非法 → null） */
+const endLngLat = computed(() =>
+  parseGeoString(detail.value?.order.deliveryPointGeo ?? null),
+)
+
+/** 骑手实时经纬度（快照 point 已含 lng/lat） */
+const riderLngLat = computed(() => {
+  const p = riderPoint.value
+  if (!p) return null
+  return { lng: p.lng, lat: p.lat }
+})
+
+/** AmapRoute 回传的路线信息（降级模式 = 直线距离 + 骑行估算） */
+const routeInfo = ref<{ distanceM?: number; durationSeconds?: number } | null>(null)
+function onRouteInfo(info: { distanceM?: number; durationSeconds?: number } | null): void {
+  routeInfo.value = info
+}
+
+/** 顶部距离/时长文案：「距您还有 X 米 · 约 Y 分钟」 */
+const distanceEtaText = computed(() => {
+  const info = routeInfo.value
+  if (!info?.distanceM) return undefined
+  const metersText = info.distanceM >= 1000 ? `约 ${(info.distanceM / 1000).toFixed(1)} 公里` : `约 ${info.distanceM} 米`
+  const minutes = info.durationSeconds ? Math.max(1, Math.ceil(info.durationSeconds / 60)) : null
+  return minutes ? `距您还有 ${metersText} · 约 ${minutes} 分钟送达` : `距您还有 ${metersText}`
+})
 
 /** 骑手卡片状态文案 */
 const riderCardStatus = computed(() => {

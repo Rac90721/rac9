@@ -7,16 +7,18 @@ import { getShopList } from '@/api/browse'
  * 首次使用时拉一次 GET /shops（匿名接口）建 Map；失败可重试。
  */
 export const useShopStore = defineStore('shop', () => {
-  const map = ref<Record<number, { name: string; phone?: string | null }>>({})
+  const map = ref<
+    Record<number, { name: string; phone?: string | null; lng?: number | null; lat?: number | null }>
+  >({})
   const loaded = ref(false)
 
   async function ensureLoaded(): Promise<void> {
     if (loaded.value) return
     try {
       const list = await getShopList(undefined, { silent: true })
-      const next: Record<number, { name: string; phone?: string | null }> = {}
+      const next: Record<number, { name: string; phone?: string | null; lng?: number | null; lat?: number | null }> = {}
       for (const shop of list) {
-        next[shop.id] = { name: shop.name, phone: shop.phone ?? null }
+        next[shop.id] = { name: shop.name, phone: shop.phone ?? null, lng: shop.lng ?? null, lat: shop.lat ?? null }
       }
       map.value = next
       loaded.value = true
@@ -35,5 +37,14 @@ export const useShopStore = defineStore('shop', () => {
     return map.value[shopId]?.phone ?? null
   }
 
-  return { map, loaded, ensureLoaded, nameOf, phoneOf }
+  /** 档口坐标（V3 shop.lng/lat，批次 B-3 地图起点）；未知/为空返回 null */
+  function lngLatOf(shopId: number): { lng: number; lat: number } | null {
+    const shop = map.value[shopId]
+    if (!shop || shop.lng === null || shop.lng === undefined || shop.lat === null || shop.lat === undefined) {
+      return null
+    }
+    return { lng: shop.lng, lat: shop.lat }
+  }
+
+  return { map, loaded, ensureLoaded, nameOf, phoneOf, lngLatOf }
 })

@@ -10,10 +10,38 @@ export interface MockState {
   orderCount: number
   /** 订单状态机：建单 PENDING_PAYMENT → mock-success 入账后 PENDING_ACCEPT（与 V3 真实后端一致） */
   lastOrder: { orderId: number; orderNo: string; status: string } | null
+  /** 商家端订单（批次 B-1 mock：预置一笔待接单，动作流转接单/拒单/出餐） */
+  merchantOrders: Array<{
+    id: number
+    order_no: string
+    status: string
+    version: number
+    total_cents: number
+    biz_date: string
+    time_window: string
+    delivery_point_name: string
+    created_at: string
+  }>
 }
 
 export function createMockState(): MockState {
-  return { orderCount: 0, lastOrder: null }
+  return {
+    orderCount: 0,
+    lastOrder: null,
+    merchantOrders: [
+      {
+        id: 501,
+        order_no: 'ORDmerchant0001',
+        status: 'PENDING_ACCEPT',
+        version: 1,
+        total_cents: 1600,
+        biz_date: dayjs().format('YYYY-MM-DD'),
+        time_window: '11:00-11:30',
+        delivery_point_name: '东区 3 栋南门',
+        created_at: iso(dayjs()),
+      },
+    ],
+  }
 }
 
 function iso(dt: dayjs.Dayjs): string {
@@ -262,6 +290,45 @@ export function handle(
   // ---- 登出 ----
   if (method === 'DELETE' && path === '/api/v1/sessions/current') {
     return { ok: true }
+  }
+
+  // ---- 商家端（批次 B-1 mock：真实联调优先，本组为无后端演示兜底） ----
+  if (method === 'GET' && path === '/api/v1/merchant/orders') {
+    const status = query.status
+    return state.merchantOrders.filter((o) => !status || o.status === status)
+  }
+  if (method === 'GET' && /^\/api\/v1\/merchant\/orders\/\d+$/.test(path)) {
+    const id = Number(path.split('/').pop())
+    const order = state.merchantOrders.find((o) => o.id === id) ?? state.merchantOrders[0]
+    if (!order) return undefined
+    return {
+      ...order,
+      item_amount_cents: 1300,
+      packing_fee_cents: 100,
+      delivery_fee_cents: 200,
+      items: [{ skuId: 3, skuName: '微辣', unitPriceCents: 1300, qty: 1 }],
+    }
+  }
+  if (method === 'POST' && /^\/api\/v1\/merchant\/orders\/\d+\/actions$/.test(path)) {
+    const id = Number(path.split('/')[4])
+    const req = (body ?? {}) as { action?: string }
+    const order = state.merchantOrders.find((o) => o.id === id)
+    if (!order) return undefined
+    if (req.action === 'ACCEPT') order.status = 'PREPARING'
+    if (req.action === 'READY') order.status = 'READY_FOR_PICKUP'
+    if (req.action === 'REJECT') order.status = 'CANCELLED'
+    order.version += 1
+    return { orderId: id, status: order.status }
+  }
+  if (method === 'GET' && /^\/api\/v1\/merchant\/orders\/\d+\/pickup-code$/.test(path)) {
+    return { orderId: Number(path.split('/')[4]), pickupCode: '48291357' }
+  }
+  if (method === 'PATCH' && /^\/api\/v1\/merchant\/skus\/\d+$/.test(path)) {
+    return { skuId: Number(path.split('/').pop()), updated: true }
+  }
+  if (method === 'POST' && path === '/api/v1/merchant/products') {
+    const req = (body ?? {}) as { name?: string; category?: string }
+    return { productId: 99, name: req.name ?? '新商品', category: req.category ?? 'FOOD' }
   }
 
   return undefined

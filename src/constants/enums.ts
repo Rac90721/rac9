@@ -132,6 +132,33 @@ export function isOrderActive(status: string): boolean {
 
 // ---- 状态机：订单状态 → 可执行操作（要求 1 映射表，纯函数） ----
 
+// ---- 商家端：订单状态 → 可执行动作（批次 B-1，对齐真实 merchant 状态机） ----
+
+export type MerchantActionKey = 'accept' | 'reject' | 'ready'
+
+export interface MerchantActionMeta {
+  key: MerchantActionKey
+  text: string
+  type: 'primary' | 'plain' | 'danger'
+  /** 目标状态（动作后订单流转到的状态） */
+  nextStatus: string
+  /** 需要填写原因（拒单必填） */
+  needReason?: boolean
+}
+
+const MERCHANT_ACTIONS_BY_STATUS: Record<string, MerchantActionMeta[]> = {
+  PENDING_ACCEPT: [
+    { key: 'accept', text: '接单', type: 'primary', nextStatus: 'PREPARING' },
+    { key: 'reject', text: '拒单', type: 'danger', nextStatus: 'CANCELLED', needReason: true },
+  ],
+  PREPARING: [{ key: 'ready', text: '出餐', type: 'primary', nextStatus: 'READY_FOR_PICKUP' }],
+}
+
+/** 商家端状态 → 可执行动作（未知状态返回空数组） */
+export function merchantActionsOf(status: string): MerchantActionMeta[] {
+  return MERCHANT_ACTIONS_BY_STATUS[status] ?? []
+}
+
 export type OrderActionKey =
   | 'pay' // 去支付
   | 'cancel' // 取消订单

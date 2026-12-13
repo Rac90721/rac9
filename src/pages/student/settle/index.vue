@@ -22,15 +22,24 @@
       </van-cell>
     </van-cell-group>
 
-    <!-- 配送时段（V3：delivery-slots 接口，可选时段 + 剩余名额） -->
-    <van-cell-group inset title="配送时段">
+    <!-- 配送时段（批次 B-4：TimeSlotPicker 跨天 + 15 分钟颗粒） -->
+    <van-cell-group inset title="预定时间">
       <van-cell
         is-link
-        :title="selectedSlot ? `${selectedSlot.bizDate} ${selectedSlot.timeWindow}` : '请选择配送时段'"
-        :label="selectedSlot ? `剩 ${slotRemainText} 份` : '先选择地址，再选择时段'"
+        :title="selectedSlot ? `${selectedSlot.bizDate} ${selectedSlot.timeWindow}` : '请选择预定时间'"
+        :label="selectedSlot ? `剩 ${slotRemainText} 份` : '先选择地址，再选择时间'"
         @click="slotSheetShow = true"
       />
     </van-cell-group>
+
+    <!-- 凑单神器（批次 B-4：差 X 满减时横滑推荐，加购后自动消失） -->
+    <AddonShelf
+      v-if="addonDiffCents > 0 && addonSkus.length > 0"
+      :skus="addonSkus"
+      :diff-cents="addonDiffCents"
+      :quantity-of="(skuId: number) => cart.qtyOf(skuId)"
+      @add="onAddonAdd"
+    />
 
     <!-- 商品清单 -->
     <van-cell-group inset title="商品清单">
@@ -99,8 +108,16 @@
       </van-cell>
       <van-cell title="配送费">
         <template #value>
-          <Money v-if="quote" :cents="quote.deliveryFeeCents" size="md" />
+          <template v-if="quote">
+            <span v-if="membership.isActive" class="settle-page__discount">
+              会员免 {{ formatCents(quote.deliveryFeeCents) }}
+            </span>
+            <Money v-else :cents="quote.deliveryFeeCents" size="md" />
+          </template>
           <span v-else class="settle-page__hint">选择地址后计算</span>
+        </template>
+        <template v-if="quote && !membership.isActive" #label>
+          <span class="settle-page__member-link" @click="goMembership">开通会员免配送费 ›</span>
         </template>
       </van-cell>
       <van-cell v-if="couponDiscountCents > 0" title="优惠券抵扣">
@@ -148,12 +165,11 @@
       @select="onSelectPoint"
     />
 
-    <!-- 时段选择（delivery-slots 数据源） -->
-    <DeliverySlotSheet
+    <!-- 预定时间选择器（批次 B-4：跨天 + 15 分钟颗粒） -->
+    <TimeSlotPicker
       v-model:show="slotSheetShow"
       :slots="slots ?? []"
       :active="selectedSlot ? { bizDate: selectedSlot.bizDate, timeWindow: selectedSlot.timeWindow } : null"
-      :loading="slotsLoading"
       @select="onSelectSlot"
     />
 
@@ -173,24 +189,26 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
-import { getDeliveryPoints, getDeliverySlots } from '@/api/browse'
+import { getDeliveryPoints, getDeliverySlots, getShopMenu } from '@/api/browse'
 import { getCoupons } from '@/api/coupon'
 import { useOrderSubmit } from '@/hooks/useOrderSubmit'
 import { usePageScrollLock } from '@/hooks/usePageScrollLock'
 import { useCartStore } from '@/store/cart'
 import { useHomeStore } from '@/store/home'
+import { useMembershipStore } from '@/store/membership'
 import { errorMessage } from '@/utils/error'
-import { calcTotalWithCoupon } from '@/utils/coupon'
+import { calcTotalWithMemberFee, recommendAddOns } from '@/utils/pricing'
 import { formatCents } from '@/utils/format'
 import {
+  AddonShelf,
   BottomBar,
   CouponSelectSheet,
   DeliveryPointSheet,
-  DeliverySlotSheet,
   FulfillSwitch,
   Money,
+  TimeSlotPicker,
 } from '@/components'
-import type { DeliverySlot } from '@/types/browse'
+import type { DeliverySlot, ShopSku } from '@/types/browse'
 import type { Coupon } from '@/types/coupon'
 import type { QuoteRequest } from '@/types/order'
 
@@ -215,11 +233,7 @@ function onSelectPoint(id: number): void {
 }
 
 // ---------- 配送时段（V3 delivery-slots：交付点变化 → 拉时段 → 自动选第一个可用） ----------
-const {
-  data: slots,
-  loading: slotsLoading,
-  run: loadSlots,
-} = useRequest(getDeliverySlots, { manual: true })
+const { data: slots, run: loadSlots } = useRequest(getDeliverySlots, { manual: true })
 const selectedSlot = ref<DeliverySlot | null>(null)
 const slotSheetShow = ref(false)
 
@@ -312,29 +326,77 @@ const ownedCoupons = computed<Coupon[]>(() =>
   (couponsData.value?.coupons ?? []).filter((c) => c.status === 'OWNED'),
 )
 
-const couponDiscountCents = computed(() =>
-  calcTotalWithCoupon(
-    {
-      itemAmountCents: quote.value?.itemAmountCents ?? cart.totalCents,
-      packingFeeCents: quote.value?.packingFeeCents ?? 0,
-      deliveryFeeCents: quote.value?.deliveryFeeCents ?? 0,
-    },
-    selectedCoupon.value,
-  ).discountCents,
+// ---------- 会员（批次 B-4：免配送费，演示级） ----------
+const membership = useMembershipStore()
+
+/** 组合计价（券 + 会员免配送费，纯函数全分整数） */
+const pricing = computed(() =>
+  calcTotalWithMemberFee({
+    itemAmountCents: quote.value?.itemAmountCents ?? cart.totalCents,
+    packingFeeCents: quote.value?.packingFeeCents ?? 0,
+    deliveryFeeCents: quote.value?.deliveryFeeCents ?? 0,
+    coupon: selectedCoupon.value,
+    membershipActive: membership.isActive,
+  }),
 )
 
-/** 展示合计（用券后实时更新；无券时与服务端报价一致） */
+const couponDiscountCents = computed(() => pricing.value.couponDiscountCents)
+
+/** 展示合计（券 + 会员实时计算；无优惠时与服务端报价一致） */
 const payableTotalCents = computed(() => {
   const base = quote.value?.totalCents ?? cart.totalCents
-  return couponDiscountCents.value > 0 ? base - couponDiscountCents.value : base
+  const discount = pricing.value.couponDiscountCents + pricing.value.deliveryDiscountCents
+  return discount > 0 ? base - discount : base
 })
 
 function onSelectCoupon(coupon: Coupon | null): void {
   selectedCoupon.value = coupon
 }
 
-// 进入结算页拉取优惠券列表（静默）
+function goMembership(): void {
+  void router.push('/student/user/membership')
+}
+
+// ---------- 凑单神器（批次 B-4：差 X 满减 → 横滑推荐加购） ----------
+const { data: menuData, run: loadMenuForAddon } = useRequest(getShopMenu, { manual: true })
+
+/** 距所选券门槛的差额（>0 才触发凑单） */
+const addonDiffCents = computed(() => {
+  const coupon = selectedCoupon.value
+  if (!coupon || coupon.minOrderCents <= 0) return 0
+  const itemAmount = quote.value?.itemAmountCents ?? cart.totalCents
+  return Math.max(0, coupon.minOrderCents - itemAmount)
+})
+
+/** 凑单推荐（实时：加购后差额缩小，推荐自动重排；达成后 diff=0 → 空数组 → 条自动消失） */
+const addonSkus = computed<ShopSku[]>(() => {
+  if (addonDiffCents.value <= 0) return []
+  const skus = menuData.value?.skus ?? []
+  const exclude = new Set(cart.lines.map((l) => l.skuId))
+  return recommendAddOns(skus, addonDiffCents.value, { limit: 10, excludeSkuIds: exclude })
+})
+
+function onAddonAdd(sku: ShopSku): void {
+  cart.add(
+    {
+      shopId: shopId.value,
+      skuId: sku.id,
+      skuName: sku.name,
+      productId: sku.productId,
+      productName: menuData.value?.products.find((p) => p.id === sku.productId)?.name ?? sku.name,
+      priceCents: sku.priceCents,
+      sellable: sku.sellable,
+    },
+    1,
+  )
+  void doQuote() // 报价随购物车刷新（金额实时变动）
+}
+
+// 进入结算页：拉优惠券 + 会员状态 + 菜单（凑单数据源）；菜单在选中券后再拉可优化，
+// 此处统一静默预拉（试点规模菜单很小）
 void loadCoupons(undefined, { silent: true })
+void membership.load()
+void loadMenuForAddon(shopId.value, { silent: true })
 
 // ---------- 校验与提交 ----------
 const canSubmit = computed(
