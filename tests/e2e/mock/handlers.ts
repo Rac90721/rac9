@@ -344,7 +344,14 @@ export function handle(
 
   // ---- 认证域 ----
   if (method === 'POST' && path === '/api/v1/sessions') {
-    return { token: 'mock-token-dev-0001', principal: 'STUDENT', userId: 1 }
+    // 按登录身份回发 principal（批次 B-1 商家端 + V6 登录分流演示必需）
+    const req = (body ?? {}) as { principal?: string; userId?: number }
+    const isShop = req.principal === 'SHOP'
+    return {
+      token: isShop ? 'mock-token-shop-0010' : 'mock-token-dev-0001',
+      principal: isShop ? 'SHOP' : 'STUDENT',
+      userId: isShop ? (req.userId ?? 10) : (req.userId ?? 1),
+    }
   }
   if (method === 'POST' && path === '/api/v1/auth/sms/send') {
     return { sent: true }
