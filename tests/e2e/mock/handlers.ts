@@ -57,7 +57,17 @@ function reviewSeedsOf(shopId: number) {
 export interface MockState {
   orderCount: number
   /** 订单状态机：建单 PENDING_PAYMENT → mock-success 入账后 PENDING_ACCEPT（与 V3 真实后端一致） */
-  lastOrder: { orderId: number; orderNo: string; status: string } | null
+  lastOrder: {
+    orderId: number
+    orderNo: string
+    status: string
+    shopId: number
+    /** 履约方式（批次 3：随建单透传，自取单不走骑手轨迹） */
+    takeType: string
+    createdAt: string
+    /** 商家备好时刻（履约演示计时起点：60s 骑手轨迹周期） */
+    riderStartedAt: number | null
+  } | null
   /** 商家端订单（批次 B-1 mock：预置一笔待接单，动作流转接单/拒单/出餐） */
   merchantOrders: Array<{
     id: number
@@ -366,12 +376,16 @@ export function handle(
   if (method === 'POST' && path === '/api/v1/orders') {
     state.orderCount += 1
     // 批次 4-1 演示：mock 读 couponId 折扣（券 4 = 满 15 减 3），保证前端展示与订单金额一致
-    const req = (body ?? {}) as { couponId?: number }
+    const req = (body ?? {}) as { couponId?: number; takeType?: string }
     const totalCents = req.couponId === 4 ? 1300 : 1600
     state.lastOrder = {
       orderId: 100 + state.orderCount,
       orderNo: `ORDdemo${String(state.orderCount).padStart(4, '0')}`,
       status: 'PENDING_PAYMENT',
+      shopId: 1,
+      takeType: req.takeType === 'SELF_PICKUP' ? 'SELF_PICKUP' : 'DELIVERY',
+      createdAt: iso(dayjs()),
+      riderStartedAt: null,
     }
     return {
       orderId: state.lastOrder.orderId,
@@ -392,7 +406,24 @@ export function handle(
     }
   }
   if (method === 'POST' && /^\/api\/v1\/debug\/payments\/\d+\/mock-success$/.test(path)) {
-    if (state.lastOrder) state.lastOrder.status = 'PENDING_ACCEPT'
+    const lo = state.lastOrder
+    if (lo) {
+      lo.status = 'PENDING_ACCEPT'
+      // 演示履约链：支付后的订单同步进商家工作台（商家接单/备好推动状态机）
+      if (!state.merchantOrders.some((o) => o.id === lo.orderId)) {
+        state.merchantOrders.unshift({
+          id: lo.orderId,
+          order_no: lo.orderNo,
+          status: 'PENDING_ACCEPT',
+          version: 0,
+          total_cents: 1600,
+          biz_date: dayjs().format('YYYY-MM-DD'),
+          time_window: '11:00-11:30',
+          delivery_point_name: '东区 3 栋南门',
+          created_at: iso(dayjs()),
+        })
+      }
+    }
     return { received: true, orderStatus: 'PENDING_ACCEPT' }
   }
 
@@ -409,7 +440,8 @@ export function handle(
           total_cents: 1600,
           biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
           time_window: '11:00-11:30',
-          created_at: iso(dayjs()),
+          take_type: state.lastOrder.takeType,
+          created_at: state.lastOrder.createdAt,
         },
       ],
       nextCursor: null,
@@ -417,10 +449,14 @@ export function handle(
   }
   if (method === 'GET' && /^\/api\/v1\/orders\/\d+$/.test(path)) {
     const orderId = Number(path.split('/').pop())
+    const lo = state.lastOrder
+    const status = lo?.status ?? 'PENDING_PAYMENT'
+    // 配送链路进行中：详情附配送任务（骑手卡/取餐码/时间轴数据源）
+    const inFulfill = status === 'READY_FOR_PICKUP' || status === 'DELIVERING' || status === 'DELIVERED'
     return {
       order: {
         id: orderId,
-        order_no: state.lastOrder?.orderNo ?? 'ORDdemo0001',
+        order_no: lo?.orderNo ?? 'ORDdemo0001',
         user_id: 1,
         shop_id: 1,
         delivery_point_id: 1,
@@ -428,7 +464,8 @@ export function handle(
         delivery_point_geo: '113.93642,22.54601',
         biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
         time_window: '11:00-11:30',
-        status: state.lastOrder?.status ?? 'PENDING_PAYMENT',
+        status,
+        take_type: lo?.takeType ?? 'DELIVERY',
         version: 0,
         item_amount_cents: 1300,
         packing_fee_cents: 100,
@@ -437,17 +474,63 @@ export function handle(
         promise_window: '11:00-11:30',
         pay_deadline: iso(dayjs().add(10, 'minute')),
         cancel_reason: null,
-        created_at: iso(dayjs()),
+        created_at: lo?.createdAt ?? iso(dayjs()),
       },
       items: [{ id: 1, sku_id: 3, sku_name: '微辣', unit_price_cents: 1300, qty: 1, line_amount_cents: 1300, refunded_cents: 0 }],
-      timeline: [{ event_no: 1, actor: 'STUDENT', action: 'CREATE', detail_json: '{}', created_at: iso(dayjs()) }],
+      timeline: [{ event_no: 1, actor: 'STUDENT', action: 'CREATE', detail_json: '{}', created_at: lo?.createdAt ?? iso(dayjs()) }],
       refunds: [],
-      deliveryTask: null,
+      deliveryTask: inFulfill && (lo?.takeType ?? 'DELIVERY') !== 'SELF_PICKUP'
+        ? {
+            taskId: 7,
+            status: status === 'DELIVERED' ? 'DELIVERED' : 'PICKED_UP',
+            rider: { id: 6, name: '骑手六号', phone: '13600000006' },
+            recvCode: '48291357',
+          }
+        : null,
       afterSales: [],
     }
   }
   if (method === 'GET' && /^\/api\/v1\/orders\/\d+\/tracking$/.test(path)) {
-    return { orderId: Number(path.split('/')[4]), orderStatus: state.lastOrder?.status ?? 'PENDING_PAYMENT', sharing: false }
+    const lo = state.lastOrder
+    const orderId = Number(path.split('/')[4])
+    const status = lo?.status ?? 'PENDING_PAYMENT'
+    // 自取单：无骑手轨迹（与真实后端 take_type 语义一致）
+    if (lo?.takeType === 'SELF_PICKUP') {
+      return { orderId, orderStatus: status, sharing: false }
+    }
+    // 演示履约轨迹：商家备好起 60s 内骑手沿 档口→交付点 匀速移动，抵达即送达
+    if ((status === 'READY_FOR_PICKUP' || status === 'DELIVERING') && lo.riderStartedAt !== null) {
+      const CYCLE_MS = 60_000
+      const start = { lng: 113.9352, lat: 22.5489 } // 第一食堂（shop 1）
+      const end = { lng: 113.93642, lat: 22.54601 } // 东区 3 栋南门
+      const elapsed = Date.now() - lo.riderStartedAt
+      if (elapsed >= CYCLE_MS) {
+        lo.status = 'DELIVERED'
+        return { orderId, orderStatus: 'DELIVERED', sharing: false }
+      }
+      const frac = elapsed / CYCLE_MS
+      return {
+        orderId,
+        orderStatus: 'DELIVERING',
+        sharing: true,
+        taskId: 7,
+        taskStatus: 'PICKED_UP',
+        point: {
+          taskId: 7,
+          taskVersion: 2,
+          seq: Math.floor(elapsed / 10_000) + 1,
+          sampledAt: Date.now(),
+          receivedAt: Date.now(),
+          lng: start.lng + (end.lng - start.lng) * frac,
+          lat: start.lat + (end.lat - start.lat) * frac,
+          accuracyM: 20,
+          coordSys: 'GCJ-02',
+          ageSeconds: 0,
+          stale: false,
+        },
+      }
+    }
+    return { orderId, orderStatus: status, sharing: false }
   }
 
   // ---- 地址簿 ----
@@ -510,8 +593,18 @@ export function handle(
     const order = state.merchantOrders.find((o) => o.id === id)
     if (!order) return undefined
     if (req.action === 'ACCEPT') order.status = 'PREPARING'
-    if (req.action === 'READY') order.status = 'READY_FOR_PICKUP'
-    if (req.action === 'REJECT') order.status = 'CANCELLED'
+    if (req.action === 'READY') {
+      order.status = 'READY_FOR_PICKUP'
+      // 学生端状态同步 + 履约演示计时起点（60s 骑手轨迹）
+      if (state.lastOrder && state.lastOrder.orderId === id) {
+        state.lastOrder.status = 'READY_FOR_PICKUP'
+        state.lastOrder.riderStartedAt = Date.now()
+      }
+    }
+    if (req.action === 'REJECT') {
+      order.status = 'CANCELLED'
+      if (state.lastOrder && state.lastOrder.orderId === id) state.lastOrder.status = 'CANCELLED'
+    }
     order.version += 1
     return { orderId: id, status: order.status }
   }
