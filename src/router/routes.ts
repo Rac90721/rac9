@@ -49,6 +49,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { public: true, title: '神券中心' },
       },
       {
+        // 三期批次 A：我的足迹（需登录：历史按 userId 隔离）
+        path: 'history',
+        name: 'StudentHistory',
+        component: () => import('@/pages/student/history/index.vue'),
+        meta: { title: '我的足迹' },
+      },
+      {
         path: 'shop/:id',
         name: 'StudentShop',
         component: () => import('@/pages/student/shop/index.vue'),

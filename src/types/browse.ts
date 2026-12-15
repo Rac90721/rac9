@@ -130,6 +130,8 @@ export interface MenuData {
     id: number
     name: string
     status: string
+    /** 店招图（后端 menu 响应含 image_url；三期批次 A 足迹封面快照用） */
+    imageUrl?: string | null
     packingFeeCents: number
     deliveryFeeCents: number
     minOrderCents: number

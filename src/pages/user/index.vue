@@ -123,7 +123,7 @@ interface GridEntry {
 const GRID_ENTRIES: GridEntry[] = [
   { key: 'address', text: '我的地址', onClick: () => go('/student/user/address-list') },
   { key: 'review', text: '我的评价', onClick: () => go('/student/orders') },
-  { key: 'footprint', text: '我的足迹', onClick: () => comingSoon('我的足迹') },
+  { key: 'footprint', text: '我的足迹', onClick: () => go('/student/history') },
   { key: 'invoice', text: '发票助手', onClick: () => comingSoon('发票助手') },
   { key: 'coupon', text: '优惠券', onClick: () => go('/student/user/coupons') },
   { key: 'membership', text: '会员', onClick: () => go('/student/user/membership') },

@@ -194,6 +194,7 @@ import { getCoupons } from '@/api/coupon'
 import { useOrderSubmit } from '@/hooks/useOrderSubmit'
 import { usePageScrollLock } from '@/hooks/usePageScrollLock'
 import { useCartStore } from '@/store/cart'
+import { useHistoryStore } from '@/store/history'
 import { useHomeStore } from '@/store/home'
 import { useMembershipStore } from '@/store/membership'
 import { errorMessage } from '@/utils/error'
@@ -215,6 +216,7 @@ import type { QuoteRequest } from '@/types/order'
 
 const router = useRouter()
 const cart = useCartStore()
+const historyStore = useHistoryStore()
 const homeStore = useHomeStore()
 
 const shopId = computed(() => Number(router.currentRoute.value.params.shopId))
@@ -295,6 +297,19 @@ const {
   submit,
 } = useOrderSubmit({
   onSuccess: (order) => {
+    // 三期批次 A：下单商品足迹（购物车行 → 记录；30s 去重 + 上限截断）
+    historyStore.recordOrder(
+      order.orderId,
+      cart.lines.map((l) => ({
+        skuId: l.skuId,
+        skuName: l.skuName,
+        priceCents: l.priceCents,
+        qty: l.qty,
+        shopId: l.shopId,
+        shopName: menuData.value?.shop.name ?? `档口 #${l.shopId}`,
+        imageUrl: menuData.value?.skus.find((s) => s.id === l.skuId)?.imageUrl ?? null,
+      })),
+    )
     // 建单成功：清空本店购物车（本地购物车是唯一数据源且提交全量 items；
     // 后端建单成功会自行扣减其 cart 表，两端独立）
     cart.clear()

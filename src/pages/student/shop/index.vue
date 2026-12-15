@@ -142,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
@@ -150,6 +150,7 @@ import { getShopMenu } from '@/api/browse'
 import { getToken } from '@/utils/auth-token'
 import { promotionTagOf } from '@/utils/coupon'
 import { useCartStore, type CartLine } from '@/store/cart'
+import { useHistoryStore } from '@/store/history'
 import { productCategoryTextOf } from '@/constants/enums'
 import {
   CartBar,
@@ -168,6 +169,7 @@ import type { ProductSearchItem } from '@/types/search'
 const route = useRoute()
 const router = useRouter()
 const cart = useCartStore()
+const historyStore = useHistoryStore()
 
 const shopId = computed(() => Number(route.params.id))
 
@@ -181,6 +183,17 @@ const { data: menu, loading, error, refresh } = useRequest(getShopMenu, {
 })
 
 const shopName = computed(() => menu.value?.shop.name ?? '档口')
+
+// ---------- 足迹埋点（三期批次 A：进店记录；store 内部 30s 去重 + 上限截断） ----------
+watch(menu, (menuData) => {
+  if (!menuData) return
+  historyStore.recordShop({
+    shopId: menuData.shop.id,
+    shopName: menuData.shop.name,
+    coverUrl: menuData.shop.imageUrl ?? null,
+    rating: menuData.shop.rating ?? null,
+  })
+})
 
 /** 店头满减标签（演示规则 promotionTagOf，按起送额推导） */
 const shopPromotionText = computed(() =>
@@ -340,6 +353,16 @@ function onSearchPick(item: ProductSearchItem): void {
     1,
   )
   showToast('已加入购物车')
+  // 三期批次 A 足迹：店内搜索点选 = 商品浏览
+  historyStore.recordProduct({
+    productId: item.productId,
+    skuId: item.skuId,
+    name: item.productName,
+    imageUrl: item.imageUrl ?? null,
+    priceCents: item.priceCents,
+    shopId: item.shopId,
+    shopName: item.shopName,
+  })
 }
 
 /** 减购：找该商品下购物车中已有数量的 sku 行 */
@@ -399,6 +422,16 @@ function onSkuConfirm(payload: {
     },
     payload.qty,
   )
+  // 三期批次 A 足迹：规格弹窗确认 = 商品浏览
+  historyStore.recordProduct({
+    productId: entry.product.id,
+    skuId: sku.id,
+    name: entry.product.name,
+    imageUrl: imageOf(entry) ?? null,
+    priceCents: payload.unitPriceCents,
+    shopId: shopId.value,
+    shopName: menu.value?.shop.name ?? `档口 #${shopId.value}`,
+  })
 }
 
 // ---------- 购物车弹层：+ 按钮（沿用该行数据） ----------

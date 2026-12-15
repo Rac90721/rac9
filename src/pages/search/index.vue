@@ -110,7 +110,7 @@
             :key="item.skuId"
             class="search-page__product"
             role="button"
-            @click="goShop(item.shopId)"
+            @click="onPickProduct(item)"
           >
             <div class="search-page__product-img">
               <AppImage :src="item.imageUrl ?? undefined" :alt="item.productName">
@@ -147,6 +147,7 @@ import { showConfirmDialog, showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
 import { getShopList } from '@/api/browse'
 import { getHotWords, searchProducts } from '@/api/search'
+import { useHistoryStore } from '@/store/history'
 import { HOT_KEYWORDS } from '@/constants/search-config'
 import {
   addSearchHistory,
@@ -170,6 +171,7 @@ import type { Shop } from '@/types/browse'
 
 const route = useRoute()
 const router = useRouter()
+const historyStore = useHistoryStore()
 
 // ---------- 关键词与历史 ----------
 const keyword = ref('')
@@ -192,6 +194,7 @@ async function commitSearch(word: string): Promise<void> {
   submittedWord.value = word
   history.value = addSearchHistory(history.value, word)
   writeSearchHistory(history.value)
+  historyStore.recordSearch(word) // 三期批次 A：统一历史管理镜像（原搜索页历史不动）
   await Promise.all([shopSearchRun({ keyword: word }), runProductSearch(word)])
 }
 
@@ -283,6 +286,20 @@ watch(keyword, (value) => {
 // ---------- 导航 ----------
 function goShop(shopId: number): void {
   void router.push(`/student/shop/${shopId}`)
+}
+
+/** 商品 Tab 点选：记录商品足迹后进店 */
+function onPickProduct(item: ProductSearchItem): void {
+  historyStore.recordProduct({
+    productId: item.productId,
+    skuId: item.skuId,
+    name: item.productName,
+    imageUrl: item.imageUrl ?? null,
+    priceCents: item.priceCents,
+    shopId: item.shopId,
+    shopName: item.shopName,
+  })
+  goShop(item.shopId)
 }
 
 function goBack(): void {
