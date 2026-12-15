@@ -100,10 +100,14 @@ export const useHistoryStore = defineStore('history', () => {
 
   // ---------- 记录（自动埋点入口，全部防抖去重 + 截断） ----------
 
-  function recordShop(entry: Omit<ShopVisitEntry, 'lastVisitAt' | 'visitCount'>, tagText?: string | null): void {
+  function recordShop(
+    entry: Omit<ShopVisitEntry, 'lastVisitAt' | 'visitCount'>,
+    tagText?: string | null,
+  ): void {
     if (currentKey === null) return
     const item: ShopVisitEntry = {
       ...entry,
+      category: entry.category ?? null,
       tagText: tagText ?? null,
       lastVisitAt: new Date().toISOString(),
       visitCount: 1,

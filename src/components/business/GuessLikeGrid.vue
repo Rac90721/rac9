@@ -1,58 +1,218 @@
 <template>
   <div class="guess-like">
     <div class="guess-like__head">
-      <span class="guess-like__title">猜你喜欢</span>
-      <span class="guess-like__sub">根据你的口味推荐</span>
+      <div class="guess-like__head-left">
+        <span class="guess-like__title">猜你喜欢</span>
+        <span class="guess-like__sub">{{ subText }}</span>
+      </div>
+      <button
+        class="guess-like__refresh"
+        type="button"
+        :disabled="refreshing"
+        @click="emit('refresh')"
+      >
+        <van-icon name="replay" :class="{ 'guess-like__refresh-icon--spin': refreshing }" />
+        换一批
+      </button>
     </div>
 
-    <!-- 双列瀑布流（图片高度错落形成错位感） -->
-    <div class="guess-like__grid">
-      <div
-        v-for="item in items"
-        :key="item.id"
-        class="guess-like__card"
-        role="button"
-        @click="goShop(item.shopId)"
-      >
-        <AppImage :src="item.imageUrl" :alt="item.name" class="guess-like__img" />
-        <div class="guess-like__body">
-          <div class="guess-like__name app-ellipsis-2">{{ item.name }}</div>
-          <div class="guess-like__reason">{{ item.reason }}</div>
-          <Money :cents="item.priceCents" size="md" color="price" />
+    <!-- 三态：骨架 / 错误重试 / 空态 / 内容 -->
+    <LoadingSkeleton v-if="loading" type="card" :rows="4" />
+
+    <div v-else-if="error" class="guess-like__status">
+      <span class="guess-like__status-text">推荐加载失败</span>
+      <van-button size="mini" type="primary" round @click="emit('retry')">重试</van-button>
+    </div>
+
+    <div v-else-if="items.length === 0" class="guess-like__status">
+      <span class="guess-like__status-text">暂无推荐，去首页逛逛吧</span>
+    </div>
+
+    <template v-else>
+      <!-- 双列瀑布流（图片高度错落形成错位感，批次 B：月售/划线价/来源店/售罄置灰） -->
+      <div class="guess-like__grid">
+        <div
+          v-for="item in items"
+          :key="item.id"
+          ref="cardEls"
+          :class="{ 'guess-like__card--soldout': item.soldOut }"
+          class="guess-like__card"
+          role="button"
+          @click="onCardClick(item)"
+        >
+          <AppImage :src="item.imageUrl" :alt="item.name" class="guess-like__img" />
+          <span v-if="item.soldOut" class="guess-like__soldout-badge">已售罄</span>
+          <div class="guess-like__body">
+            <div class="guess-like__name app-ellipsis-2">{{ item.name }}</div>
+            <div class="guess-like__reason">{{ item.reason }}</div>
+            <div class="guess-like__price-row">
+              <Money :cents="item.priceCents" size="md" color="price" />
+              <span v-if="item.originalPriceCents" class="guess-like__original">
+                {{ formatCents(item.originalPriceCents, { showSymbol: false }) }}
+              </span>
+            </div>
+            <div class="guess-like__meta">
+              <span v-if="item.monthlySales !== null && item.monthlySales !== undefined" class="guess-like__sales">
+                月售 {{ item.monthlySales }}
+              </span>
+              <span v-if="item.shopName" class="guess-like__shop app-ellipsis">{{ item.shopName }}</span>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+
+      <!-- 加载更多（哨兵触发；无更多时显示到底提示） -->
+      <div ref="sentinelEl" class="guess-like__sentinel">
+        <van-loading v-if="moreLoading" size="18" color="var(--app-color-primary)">加载中…</van-loading>
+        <span v-else-if="!hasMore && items.length > 0" class="guess-like__end">已经到底啦</span>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppImage from '@/components/common/AppImage.vue'
+import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import Money from '@/components/common/Money.vue'
+import { formatCents } from '@/utils/format'
 import type { GuessLikeItem } from '@/types/home'
 
 interface Props {
   items: GuessLikeItem[]
+  /** 骨架屏（宿主加载态） */
+  loading?: boolean
+  /** 加载失败（显示重试） */
+  error?: boolean
+  /** 换一批进行中（按钮 loading 态） */
+  refreshing?: boolean
+  /** 加载更多进行中 */
+  moreLoading?: boolean
+  /** 是否还有更多（false 显示到底提示） */
+  hasMore?: boolean
+  /** 副标题文案 */
+  subText?: string
 }
 
-defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  loading: false,
+  error: false,
+  refreshing: false,
+  moreLoading: false,
+  hasMore: true,
+  subText: '根据你的口味推荐',
+})
+
+const emit = defineEmits<{
+  /** 换一批 */
+  refresh: []
+  /** 底部哨兵进入视口 → 加载更多 */
+  loadMore: []
+  /** 卡片曝光（曝光去重：宿主记录 seenIds） */
+  expose: [item: GuessLikeItem]
+  /** 错误重试 */
+  retry: []
+}>()
 
 const router = useRouter()
 
-function goShop(shopId: number): void {
-  void router.push(`/student/shop/${shopId}`)
+// ---------- 曝光上报（IntersectionObserver，每项只报一次） ----------
+const cardEls = ref<HTMLElement[]>([])
+const exposed = new Set<number>()
+let observer: IntersectionObserver | null = null
+
+function ensureObserver(): void {
+  if (observer || typeof IntersectionObserver === 'undefined') return
+  observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const el = entry.target as HTMLElement & { __guessId?: number }
+        const id = el.__guessId
+        if (id === undefined || exposed.has(id)) continue
+        exposed.add(id)
+        const item = props.items.find((i) => i.id === id)
+        if (item) emit('expose', item)
+      }
+    },
+    { threshold: 0.5 },
+  )
+}
+
+function bindCards(): void {
+  ensureObserver()
+  if (!observer) return
+  for (const el of cardEls.value) {
+    const item = props.items[cardEls.value.indexOf(el)]
+    if (!item) continue
+    ;(el as HTMLElement & { __guessId?: number }).__guessId = item.id
+    observer.observe(el)
+  }
+}
+
+watch(
+  () => props.items,
+  () => {
+    // 等 DOM 更新后重新绑定新增卡片
+    setTimeout(bindCards, 0)
+  },
+)
+
+// ---------- 加载更多哨兵 ----------
+const sentinelEl = ref<HTMLElement | null>(null)
+let sentinelObserver: IntersectionObserver | null = null
+
+function ensureSentinelObserver(): void {
+  if (sentinelObserver || typeof IntersectionObserver === 'undefined') return
+  sentinelObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) emit('loadMore')
+      }
+    },
+    { threshold: 0.1 },
+  )
+}
+
+function bindSentinel(): void {
+  ensureSentinelObserver()
+  if (sentinelObserver && sentinelEl.value) sentinelObserver.observe(sentinelEl.value)
+}
+
+onMounted(() => {
+  bindCards()
+  bindSentinel()
+})
+
+onUnmounted(() => {
+  observer?.disconnect()
+  observer = null
+  sentinelObserver?.disconnect()
+  sentinelObserver = null
+})
+
+function onCardClick(item: GuessLikeItem): void {
+  if (item.soldOut) return // 售罄不可点
+  void router.push(`/student/shop/${item.shopId}`)
 }
 </script>
 
 <style scoped lang="scss">
 .guess-like {
-  margin: var(--app-space-4) var(--app-space-3);
+  margin: var(--app-space-4) var(--app-space-3) 0;
 
   &__head {
     display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--app-space-3);
+  }
+
+  &__head-left {
+    display: flex;
     align-items: baseline;
     gap: var(--app-space-2);
-    margin-bottom: var(--app-space-3);
   }
 
   &__title {
@@ -66,6 +226,31 @@ function goShop(shopId: number): void {
     font-size: var(--app-font-xs);
   }
 
+  &__refresh {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 12px;
+    border: 1px solid var(--app-color-primary);
+    border-radius: var(--app-radius-xl);
+    color: var(--app-color-primary);
+    font-size: var(--app-font-xs);
+    background: transparent;
+    cursor: pointer;
+
+    &:active {
+      opacity: 0.8;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
+
+  &__refresh-icon--spin {
+    animation: guess-spin 0.8s linear infinite;
+  }
+
   &__grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -73,6 +258,7 @@ function goShop(shopId: number): void {
   }
 
   &__card {
+    position: relative;
     background: var(--app-color-bg-card);
     border-radius: var(--app-radius-lg);
     box-shadow: var(--app-shadow-card);
@@ -82,14 +268,29 @@ function goShop(shopId: number): void {
     &:active {
       opacity: 0.9;
     }
+
+    &--soldout {
+      filter: grayscale(0.9);
+      opacity: 0.75;
+      cursor: default;
+    }
   }
 
   &__img {
     display: block;
     width: 100%;
-
-    // 高度由图片固有比例呈现（配置已按 320/480 错落），配合 object-fit cover
     aspect-ratio: 5 / 4;
+  }
+
+  &__soldout-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 8px;
+    border-radius: var(--app-radius-sm);
+    color: #fff;
+    font-size: var(--app-font-xs);
+    background: rgba(0, 0, 0, 0.55);
   }
 
   &__body {
@@ -110,6 +311,70 @@ function goShop(shopId: number): void {
     color: var(--app-color-primary);
     font-size: var(--app-font-xs);
     background: var(--app-color-primary-soft);
+  }
+
+  &__price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  &__original {
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+    text-decoration: line-through;
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--app-space-2);
+    margin-top: 2px;
+  }
+
+  &__sales {
+    flex-shrink: 0;
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+
+  &__shop {
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+  }
+
+  &__sentinel {
+    display: flex;
+    justify-content: center;
+    padding: var(--app-space-4) 0 var(--app-space-2);
+  }
+
+  &__status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--app-space-2);
+    padding: var(--app-space-6) 0;
+  }
+
+  &__status-text {
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-sm);
+  }
+
+  &__end {
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+  }
+}
+
+@keyframes guess-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }
 </style>

@@ -192,6 +192,7 @@ watch(menu, (menuData) => {
     shopName: menuData.shop.name,
     coverUrl: menuData.shop.imageUrl ?? null,
     rating: menuData.shop.rating ?? null,
+    category: menuData.shop.category ?? null,
   })
 })
 

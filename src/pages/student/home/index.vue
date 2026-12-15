@@ -80,8 +80,19 @@
         />
       </template>
 
-      <!-- 猜你喜欢（批次 3：双列瀑布流，列表之后） -->
-      <GuessLikeGrid :items="GUESS_LIKE_ITEMS" />
+      <!-- 猜你喜欢（批次 3 双列瀑布流；批次 B：三层数据源 + 换一批/加载更多/曝光去重） -->
+      <GuessLikeGrid
+        :items="guessVisible"
+        :loading="guessLoading"
+        :error="guessError"
+        :refreshing="guessRefreshing"
+        :more-loading="guessMoreLoading"
+        :has-more="guessHasMore"
+        @refresh="onGuessRefresh"
+        @load-more="onGuessLoadMore"
+        @expose="onGuessExpose"
+        @retry="loadGuess"
+      />
     </van-pull-refresh>
 
     <!-- 交付点选择 -->
@@ -125,13 +136,22 @@ import {
   ShopCard,
 } from '@/components'
 import { FLASH_SALE_ITEMS, GUESS_LIKE_ITEMS, HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
+import { RECOMMEND_CANDIDATES } from '@/constants/recommend-config'
 import { buildShopPromotions } from '@/utils/promotion'
 import { homeBannersOf } from '@/utils/cms'
+import { categoryWeightsOf, recommend, timeSlotOf } from '@/utils/recommend'
+import { getRecommendations } from '@/api/recommend'
+import { useHistoryStore } from '@/store/history'
+import { useUserStore } from '@/store/user'
+import type { GuessLikeItem } from '@/types/home'
+import type { RecommendContext, RecommendedItem } from '@/types/recommend'
 import type { CategoryTabItem } from '@/components/business/CategoryTabs.vue'
 import type { Shop } from '@/types/browse'
 
 const router = useRouter()
 const homeStore = useHomeStore()
+const userStore = useUserStore()
+const historyStore = useHistoryStore()
 
 // ---------- 交付点 ----------
 const { data: points } = useRequest(getDeliveryPoints)
@@ -276,6 +296,139 @@ function goUser(): void {
   void router.push('/student/user')
 }
 
+// ---------- 猜你喜欢（批次 B：三层数据源 真实接口 → 本地引擎 → 静态兜底） ----------
+const GUESS_PAGE_SIZE = 6
+const guessLoading = ref(true)
+const guessError = ref(false)
+const guessRefreshing = ref(false)
+const guessMoreLoading = ref(false)
+const guessAll = ref<GuessLikeItem[]>([])
+const guessVisibleCount = ref(GUESS_PAGE_SIZE)
+const feedSeed = ref(1)
+const exposedIds = ref<Set<number>>(new Set())
+
+const guessVisible = computed(() => guessAll.value.slice(0, guessVisibleCount.value))
+const guessHasMore = computed(() => guessVisibleCount.value < guessAll.value.length)
+
+/** 引擎上下文：足迹店铺品类 → 权重；下单商品 → 「最近买过」；当前时段 */
+function buildEngineContext(): RecommendContext {
+  const counts: Record<string, number> = {}
+  for (const visit of historyStore.shops) {
+    const category = visit.category
+    if (!category) continue
+    counts[category] = (counts[category] ?? 0) + Math.max(1, visit.visitCount)
+  }
+  return {
+    timeSlot: timeSlotOf(new Date().getHours()),
+    categoryWeights: categoryWeightsOf(counts),
+    orderedSkuIds: historyStore.orderedProducts.map((o) => o.skuId),
+  }
+}
+
+/** 引擎输出 → 瀑布流卡片 */
+function mapEngineItems(items: RecommendedItem[]): GuessLikeItem[] {
+  return items.map((item) => ({
+    id: item.id,
+    name: item.name,
+    imageUrl: item.imageUrl ?? '',
+    priceCents: item.priceCents,
+    reason: item.reasonLabel,
+    shopId: item.shopId,
+    shopName: item.shopName,
+    originalPriceCents: item.originalPriceCents ?? null,
+    monthlySales: item.monthlySales,
+    soldOut: item.status !== 'ON' || item.sellable <= 0,
+  }))
+}
+
+/** 后端推荐（order_page 场景）→ 瀑布流卡片 */
+function mapBackendItems(items: Awaited<ReturnType<typeof getRecommendations>>): GuessLikeItem[] {
+  return items.map((item) => ({
+    id: item.sku.id,
+    name: item.product.name,
+    imageUrl: item.sku.imageUrl ?? item.shop.imageUrl ?? '',
+    priceCents: item.sku.priceCents,
+    reason: item.reasonText,
+    shopId: item.shop.id,
+    shopName: item.shop.name,
+    originalPriceCents: null,
+    monthlySales: item.shop.monthlySales,
+    soldOut: item.sku.status !== 'ON' || item.sku.sellable <= 0,
+  }))
+}
+
+async function loadGuess(): Promise<void> {
+  guessLoading.value = true
+  guessError.value = false
+  try {
+    // 第一层：真实接口（登录态尝试；后端 home 场景未开放 → 失败/空走引擎）
+    if (userStore.isLoggedIn) {
+      const real = await getRecommendations({ silent: true })
+      if (real && real.length > 0) {
+        guessAll.value = mapBackendItems(real)
+        guessVisibleCount.value = GUESS_PAGE_SIZE
+        return
+      }
+    }
+    // 第二层：本地引擎（足迹/时段/热度打分 + 曝光去重 + 多样性）
+    const engineCtx = buildEngineContext()
+    let result = recommend(RECOMMEND_CANDIDATES, engineCtx, {
+      seed: feedSeed.value,
+      limit: 20,
+      seenIds: exposedIds.value,
+    })
+    // 曝光去重耗尽（可售项 < 3）→ 重置曝光集合再算，保证永不空白
+    if (result.filter((i) => i.score >= 0).length < 3) {
+      exposedIds.value = new Set()
+      result = recommend(RECOMMEND_CANDIDATES, engineCtx, { seed: feedSeed.value, limit: 20 })
+    }
+    guessAll.value = mapEngineItems(result)
+    guessVisibleCount.value = GUESS_PAGE_SIZE
+  } catch {
+    // 第三层：静态兜底（任何异常不白屏）
+    guessError.value = true
+    guessAll.value = GUESS_LIKE_ITEMS
+    guessVisibleCount.value = GUESS_PAGE_SIZE
+  } finally {
+    guessLoading.value = false
+    guessRefreshing.value = false
+  }
+}
+
+/** 换一批：换随机种子重算（曝光去重生效） */
+async function onGuessRefresh(): Promise<void> {
+  if (guessRefreshing.value) return
+  guessRefreshing.value = true
+  feedSeed.value += 1
+  await loadGuess()
+}
+
+function onGuessLoadMore(): void {
+  if (guessMoreLoading.value || !guessHasMore.value) return
+  guessMoreLoading.value = true
+  guessVisibleCount.value += GUESS_PAGE_SIZE
+  // 本地数据瞬时可用：短暂 loading 保持分页交互感
+  setTimeout(() => {
+    guessMoreLoading.value = false
+  }, 300)
+}
+
+function onGuessExpose(item: GuessLikeItem): void {
+  const next = new Set(exposedIds.value)
+  next.add(item.id)
+  exposedIds.value = next
+}
+
+// 足迹/历史清空后自动重算（批次 A revision 联动）
+watch(
+  () => historyStore.revision,
+  () => {
+    if (guessLoading.value) return
+    feedSeed.value += 1
+    void loadGuess()
+  },
+)
+
 // ---------- 搜索页入口（批次 2-1） ----------
 function goSearch(): void {
   void router.push('/student/search')
@@ -288,6 +441,7 @@ watch(keyword, () => {
 
 onMounted(() => {
   void query()
+  void loadGuess()
 })
 </script>
 

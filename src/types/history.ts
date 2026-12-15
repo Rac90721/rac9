@@ -21,6 +21,8 @@ export interface ShopVisitEntry {
   coverUrl: string | null
   /** 评分快照（记录时店家的评分） */
   rating: number | null
+  /** 门店品类（后端 shop.category，批次 B 推荐引擎品类偏好数据源；旧记录可能缺失） */
+  category?: string | null
   /** 距离/标签文案快照（如「约 350m」） */
   tagText: string | null
   /** ISO 时间 */

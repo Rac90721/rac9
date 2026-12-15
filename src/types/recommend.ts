@@ -48,3 +48,44 @@ export interface RecommendItem {
   product: RecommendProduct
   sku: RecommendSku
 }
+
+// ==================== 三期批次 B：本地推荐引擎类型 ====================
+
+/** 用餐时段（早 6-10 / 午 10-14 / 晚 14-20 / 夜 20-6） */
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'night'
+
+/** 引擎候选（来源：推荐种子 + 店铺缓存菜单） */
+export interface RecommendCandidate {
+  id: number
+  skuId: number
+  name: string
+  imageUrl: string | null
+  priceCents: number
+  originalPriceCents?: number | null
+  monthlySales: number
+  /** 回购率 0~1 */
+  repurchaseRate: number
+  /** 品类关键词（food/rice/noodle/set/milkTea/drink/dessert/snack/fruit/salad/bread/water…，时段匹配/细分标签用） */
+  category: string
+  /** 门店粗品类（后端 shop.category：FOOD/RETAIL——与足迹记录口径一致，品类偏好权重键） */
+  shopCategory: string
+  shopId: number
+  shopName: string
+  sellable: number
+  status: string
+}
+
+/** 打分上下文（足迹/历史联动 + 当前时段） */
+export interface RecommendContext {
+  timeSlot: MealSlot
+  /** 品类偏好权重（categoryWeightsOf 归一化，sum=1） */
+  categoryWeights: Record<string, number>
+  /** 下单过的 skuId（「最近买过」标签与加权） */
+  orderedSkuIds: number[]
+}
+
+/** 引擎输出项 */
+export interface RecommendedItem extends RecommendCandidate {
+  reasonLabel: string
+  score: number
+}

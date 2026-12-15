@@ -11,11 +11,13 @@ test('核心链路：浏览 → 加购登录拦截 → 登录回跳 → 结算�
   await setupApiMock(page)
 
   // 1. 游客进入首页：档口卡片可见（白名单游客可浏览）
+  // 批次 B：猜你喜欢卡片也带店名 → 用档口列表区作用域精确断言（避免 strict mode 多匹配）
   await page.goto('/')
-  await expect(page.getByText('第一食堂快餐')).toBeVisible()
+  const shopListCard = page.locator('.home__list').getByText('第一食堂快餐').first()
+  await expect(shopListCard).toBeVisible()
 
   // 2. 进入档口菜单页（游客可浏览）
-  await page.getByText('第一食堂快餐').click()
+  await shopListCard.click()
   await expect(page).toHaveURL(/\/student\/shop\/1/)
   await expect(page.getByText('宫保鸡丁饭')).toBeVisible()
 

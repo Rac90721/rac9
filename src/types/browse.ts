@@ -132,6 +132,8 @@ export interface MenuData {
     status: string
     /** 店招图（后端 menu 响应含 image_url；三期批次 A 足迹封面快照用） */
     imageUrl?: string | null
+    /** 门店品类（后端 menu 响应含 category；批次 B 推荐引擎品类偏好数据源） */
+    category?: string | null
     packingFeeCents: number
     deliveryFeeCents: number
     minOrderCents: number

@@ -38,7 +38,7 @@ export interface FlashSaleItem {
   shopId: number
 }
 
-/** 猜你喜欢单品（批次 3，双列瀑布流） */
+/** 猜你喜欢单品（批次 3 双列瀑布流；批次 B 扩展引擎输出字段，旧种子用法兼容） */
 export interface GuessLikeItem {
   id: number
   name: string
@@ -47,6 +47,14 @@ export interface GuessLikeItem {
   /** 推荐理由（如「98% 的人回购」） */
   reason: string
   shopId: number
+  /** 来源店铺名（批次 B：引擎输出带店名） */
+  shopName?: string
+  /** 划线原价（批次 B：有优惠时展示） */
+  originalPriceCents?: number | null
+  /** 月售（批次 B：卡片热度展示） */
+  monthlySales?: number | null
+  /** 售罄标记（批次 B：置灰不可点） */
+  soldOut?: boolean
 }
 
 export interface HomeBannerItem {
