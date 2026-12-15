@@ -11,8 +11,8 @@
 [![Pinia 2](https://img.shields.io/badge/Pinia-2.2-f7d13b?style=flat-square)](https://pinia.vuejs.org/)
 [![Vant 4](https://img.shields.io/badge/Vant-4.10-07c160?style=flat-square)](https://vant-ui.github.io/vant/)
 [![TailwindCSS 3](https://img.shields.io/badge/TailwindCSS-3.4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Vitest](https://img.shields.io/badge/Vitest-120_tests-6e9f18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Playwright](https://img.shields.io/badge/Playwright-E2E_9步链路-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-223_tests-6e9f18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-E2E_双用例（含双页拼单同步）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![TypeScript 0 any](https://img.shields.io/badge/TS-0_any-3178c6?style=flat-square)](https://www.typescriptlang.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-9-f69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io/)
 
@@ -22,7 +22,7 @@
 
 ## ✨ 项目简介
 
-面向高校校园的食堂外卖 H5：学生下单校内食堂档口，**配送到宿舍/教学楼交付点**（自取模式后端开发中）。前端从零搭建、**严格以后端接口契约为准**（27 项差异清单化管理），全链路含：登录鉴权、档口浏览、SKU 多规格加购、搜索、结算报价、收银台、订单跟踪、评价、优惠券、地址簿、售后。
+面向高校校园的食堂外卖 H5：学生下单校内食堂档口，**配送到宿舍/教学楼交付点**（自取模式已支持，`take_type` 全链路）。前端从零搭建、**严格以后端接口契约为准**（d1d8dd7 全量源码逐行核对），全链路含：登录鉴权、档口浏览、SKU 多规格加购、搜索（含店内搜索）、结算报价、收银台、订单跟踪、评价（含商家回复/图片上传）、优惠券、地址簿、售后、个性化推荐、**我的足迹、深度猜你喜欢、宿舍拼单（三期深度产品化）**。
 
 **核心功能全景（双端联动）**：
 
@@ -37,12 +37,21 @@ C 端（学生 /student）：
             → 收银台（倒计时 + Mock 支付真实入账）→ 订单（状态机 + 轮询 + 倒计时）
               → 配送跟踪（**地图经纬度投影平滑移动** + 骑手卡片 + 收货码 + 距您 X 米·Y 分钟）
                 → 评价 → 再来一单
-个人中心（地址簿 / 领券中心 / **会员卡** / 退出登录）
+个人中心（地址簿 / 领券中心 / **会员卡** / **我的足迹** / **拼单记录** / 退出登录）
+
+三期深度产品化（2026-12-15 收官）：
+  **我的足迹**（店铺/商品/搜索/下单四类记录，按 userId 隔离 + 30s 去重 + 时间分组 + 单项删除/清空）
+  **深度猜你喜欢**（三层数据源：真实推荐接口 → 本地打分引擎（品类偏好/时段/月售/回购/扰动）→ 静态兜底；
+    换一批/加载更多/曝光去重/售罄置灰/推荐理由标签，与足迹清空联动重算）
+  **宿舍拼单**（6 位房码 + 锁定店铺 + 成员 ≤5 + 合并购物车（行级归属/贡献者彩圈）
+    + BroadcastChannel/storage/2s 轮询三层多标签实时同步 + leader 结算闭环（备注房码成员）
+    + 24h 超时/满员/跨店等 6 类异常态 + 历史拼单记录）
 
 B 端（商家 /admin，桌面两栏）：
   商家登录（SHOP 守卫防越权）→ 订单工作台（**Web Audio 三连音新单提示
     + 3 分钟接单倒计时 + 乐观锁接单/拒单/出餐 + 取餐码**）
-    → 菜品管理（上下架/改价/调库存 —— 与学生端实时联动）
+    → 菜品管理（上下架/改价/调库存/新建商品 —— 与学生端实时联动）
+    + **栏目管理**（sections CRUD + 挂商品）/ **时段维护**（配额与开关）/ **日对账单**（5 指标）
 ```
 
 ## 🔥 架构设计亮点
@@ -54,10 +63,11 @@ B 端（商家 /admin，桌面两栏）：
 | **安全细节** | 关键词高亮**模板渲染防 XSS**；图片统一 AppImage（懒加载 + 破图兜底）；localStorage 按用户隔离 |
 | **性能 -44%** | Vant 按需引入 + 全路由懒加载：主包 **412KB → 217KB（gzip 153KB → 85.6KB）** |
 | **弱网韧性** | 轮询静默重试（失败不弹 Toast）+ 页面隐藏暂停 + 骨架屏/空态/错误重试三态全覆盖 |
-| **测试金字塔** | Vitest **120 个单测**（价格/时间/地理/搜索/评价/优惠券/会员/时间网格跨天边界/地图投影）+ Playwright **E2E 9 步核心链路**（有状态 API Mock，不依赖后端可独立复现） |
+| **测试金字塔** | Vitest **223 个单测**（价格/时间/地理/搜索/评价/优惠券/会员/时间网格跨天边界/地图投影/推荐引擎打分/足迹去重分组/拼单状态机）+ Playwright **E2E 双用例**（核心链路 9 步 + 拼单双页面实时同步，有状态 API Mock 不依赖后端） |
+| **三期产品化** | 足迹历史（四类记录 + 版本化上限 + 时间分组）、推荐引擎（纯函数打分 + 确定性扰动 + 多样性去重）、拼单房间（version 乐观比对 + 三通道同步 + 结算闭环） |
 | **双端联动** | 学生端下单 → 商家端 5s 轮询感知 + 语音提示；商家上下架 → 学生端菜单实时售罄置灰；状态机与乐观锁贯穿两端 |
 | **营销体系** | 凑单神器（精准推荐 + 达标自动消失）、预定时间选择器（跨天 15 分钟颗粒 + 23:50 边界单测）、会员卡（渐变卡面 + 免配送费真实减免）、优惠券门槛与满减标签 |
-| **地图方案** | 无 Key 静默降级：骑手经纬度 → 等距圆柱投影 → SVG 路线平滑移动（CSS 过渡）；高德 Key 就绪后一键启用真地图（useAmap 三步启用文档） |
+| **地图方案** | **三级降级**：高德 Key（预留）→ **Leaflet + OSM 零 Key 真地图**（GCJ-02→WGS-84 纠偏、异步 chunk 43.5KB gzip 不进主包）→ SVG 投影路线兜底；骑手 marker 沿轨迹平滑移动 |
 | **工程规范** | ESLint 9 flat + Stylelint + Prettier + 六项封板检查全绿 + Conventional Commits |
 | **开发体验** | **Dev 环境内置 API Mock**（无后端完整演示全链路，与 E2E 共用一套 mock 数据）+ NProgress + 滚动锁 + 390 设计 token |
 
@@ -114,8 +124,21 @@ pnpm lint:style       # Stylelint
 pnpm build            # 生产构建（含类型检查）
 ```
 
-## 📌 联调状态
+## 📌 联调状态（v3.0-full-product）
 
-- 与后端 27 项接口差异清单化管理：**V3 已闭环 11 项**（含全部 P0：Mock 支付闭环、时段列表接口）；剩余项见 [`docs/后端终极催办清单.md`](../docs/后端终极催办清单.md)。
-- 评价/优惠券/地址簿均为「演示级实现 + REST 签名预留」：后端接口落地后仅替换 api 层实现文件，页面零改动。
+- 契约基线：**后端全量源码 d1d8dd7 逐行核对**（17 控制器），前端已收敛**零差异**；搜索/评价/券/推荐/CMS/客服/上传/栏目/时段/对账全部接真实接口。
+- V6 后端增量（模拟履约/搜索补列/种子图）：本地 B 路径已重建（`deliverables-v4/app/backend`），团队 5 提交 patch 到手即替换。
+- 演示级本地实现（REST 签名已预留，后端落地仅换 api 文件）：**历史足迹**（#12）、**推荐 home 场景引擎兜底**（#13）、**拼单房间**（#14，跨设备同步需后端 WS）、会员体系。
+- 完整欠账清单见 [`docs/后端遗留待办清单.md`](../docs/后端遗留待办清单.md)。
+
+## 🎬 演示账号与路径
+
+| 身份 | 账号 | 口令 |
+|---|---|---|
+| 学生 | 手机 `13800000001`（学号 2023001） | 验证码/学号（登录页一键填入） |
+| 商家 | ID `10`（二食堂）/ 11 / 12 / 13 | `shop-{ID}-2026`（如 `shop-10-2026`） |
+
+- 演示模式：`pnpm dev`（VITE_DEV_MOCK=true，无后端全链路）+ 云端 Mock 版 `pnpm build` → `dist/`（EdgeOne 直传）
+- 真实联调：后端 8080 + `.env.development` 置 `VITE_DEV_MOCK=false`；构建版 `pnpm build:real` → `dist-real/`（gitignore，不上传）
+- 3 分钟答辩脚本：见 [`docs/3分钟答辩演示脚本.md`](../docs/3分钟答辩演示脚本.md)
 - 完整契约与降级说明见 [`docs/前端数据字典.md`](../docs/前端数据字典.md)。
