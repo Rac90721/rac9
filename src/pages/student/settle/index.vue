@@ -185,7 +185,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
@@ -194,6 +194,7 @@ import { getCoupons } from '@/api/coupon'
 import { useOrderSubmit } from '@/hooks/useOrderSubmit'
 import { usePageScrollLock } from '@/hooks/usePageScrollLock'
 import { useCartStore } from '@/store/cart'
+import { useGroupStore } from '@/store/group'
 import { useHistoryStore } from '@/store/history'
 import { useHomeStore } from '@/store/home'
 import { useMembershipStore } from '@/store/membership'
@@ -217,6 +218,56 @@ import type { QuoteRequest } from '@/types/order'
 const router = useRouter()
 const cart = useCartStore()
 const historyStore = useHistoryStore()
+const groupStore = useGroupStore()
+
+// ---------- 拼单结算（三期批次 C：?groupRoom= 参数 → 合并房间行带入结算） ----------
+const groupRoomId = computed(
+  () => (typeof router.currentRoute.value.query.groupRoom === 'string' ? router.currentRoute.value.query.groupRoom : ''),
+)
+/** 本次拼单结算是否已成功建单（离开页面时据此决定是否回退 SETTLING） */
+let groupSettled = false
+
+/** 合并房间商品为结算购物车（leader 发起结算时执行一次；行级金额直接复用，全分精度） */
+function applyGroupRoom(): void {
+  const room = groupStore.room
+  if (!groupRoomId.value || !room || room.roomId !== groupRoomId.value) return
+  if (room.status !== 'SETTLING' && room.status !== 'OPEN') return
+  cart.replaceWith(
+    room.lines.map((line) => ({
+      shopId: room.shopId,
+      skuId: line.skuId,
+      skuName: line.skuName,
+      productName: line.skuName,
+      priceCents: line.priceCents,
+      qty: line.qty,
+      sellable: 99,
+      imageUrl: line.imageUrl,
+    })),
+  )
+  const memberText = room.members.map((m) => m.nickname).join('、')
+  if (!remark.value) {
+    remark.value = `拼单 ${room.roomId}（成员：${memberText}）`
+  }
+}
+
+/** 拼单结算失败/离开 → 房间回退 OPEN，成员可继续操作 */
+function revertGroupSettling(): void {
+  if (!groupRoomId.value || groupSettled) return
+  const room = groupStore.room
+  if (room && room.roomId === groupRoomId.value && room.status === 'SETTLING') {
+    groupStore.revertSettling()
+  }
+}
+
+watch(groupRoomId, () => applyGroupRoom())
+
+onMounted(() => {
+  applyGroupRoom()
+})
+
+onBeforeUnmount(() => {
+  revertGroupSettling()
+})
 const homeStore = useHomeStore()
 
 const shopId = computed(() => Number(router.currentRoute.value.params.shopId))
@@ -297,6 +348,14 @@ const {
   submit,
 } = useOrderSubmit({
   onSuccess: (order) => {
+    // 三期批次 C：拼单结算成功 → 房间完成（成员端提示「拼单已完成」+ 历史记录）
+    if (groupRoomId.value) {
+      const room = groupStore.room
+      if (room && room.roomId === groupRoomId.value) {
+        groupSettled = true
+        groupStore.finishRoom(order.orderId)
+      }
+    }
     // 三期批次 A：下单商品足迹（购物车行 → 记录；30s 去重 + 上限截断）
     historyStore.recordOrder(
       order.orderId,

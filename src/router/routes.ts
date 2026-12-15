@@ -56,6 +56,20 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '我的足迹' },
       },
       {
+        // 三期批次 C：拼单房间（分享链接直达；需登录）
+        path: 'group/:roomId',
+        name: 'StudentGroupRoom',
+        component: () => import('@/pages/student/group/room.vue'),
+        meta: { title: '宿舍拼单' },
+      },
+      {
+        // 三期批次 C：拼单记录
+        path: 'group-history',
+        name: 'StudentGroupHistory',
+        component: () => import('@/pages/student/group/history.vue'),
+        meta: { title: '拼单记录' },
+      },
+      {
         path: 'shop/:id',
         name: 'StudentShop',
         component: () => import('@/pages/student/shop/index.vue'),

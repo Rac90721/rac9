@@ -75,7 +75,7 @@
 
     <!-- 更多推荐 -->
     <van-cell-group inset title="更多推荐" class="user-page__group">
-      <van-cell title="宿舍拼单（敬请期待）" icon="friends-o" />
+      <van-cell title="宿舍拼单" icon="friends-o" is-link @click="goGroupHistory" />
       <van-cell title="校园卡充值（敬请期待）" icon="gold-coin-o" />
     </van-cell-group>
 
@@ -141,6 +141,10 @@ function comingSoon(name: string): void {
 
 function goOrders(): void {
   void router.push('/student/orders')
+}
+
+function goGroupHistory(): void {
+  void router.push('/student/group-history')
 }
 
 // ---------- 客服（批次 4：GET /support 匿名可访问；失败降级提示） ----------

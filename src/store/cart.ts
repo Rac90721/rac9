@@ -25,6 +25,8 @@ export interface CartLine {
   qty: number
   /** 加购时可售量快照（展示上限用） */
   sellable: number
+  /** 商品图（三期批次 C 拼单行/结算展示用，可选） */
+  imageUrl?: string | null
   /** 加料映射（toppingId → 数量）；后端暂无加料数据，预留记录 */
   toppings?: Record<number, number>
 }

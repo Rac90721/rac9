@@ -121,6 +121,26 @@
       @checkout="goSettle"
     />
 
+    <!-- 拼单入口（三期批次 C：购物车有货且无本店活动房间 → 发起；有房间 → 进入房间） -->
+    <button
+      v-if="activeTab === 0 && cart.count > 0 && !groupRoomHere"
+      class="menu-page__group-entry"
+      type="button"
+      @click="onStartGroup"
+    >
+      <van-icon name="friends-o" size="16" />
+      发起拼单
+    </button>
+    <button
+      v-else-if="activeTab === 0 && groupRoomHere"
+      class="menu-page__group-entry menu-page__group-entry--active"
+      type="button"
+      @click="goGroupRoom"
+    >
+      <van-icon name="friends" size="16" />
+      拼单中 · 进入房间
+    </button>
+
     <!-- 规格弹窗（二期 1-2：多组联动 + 加料价格追加） -->
     <MenuSkuPopup
       v-model:show="skuPopupShow"
@@ -150,6 +170,7 @@ import { getShopMenu } from '@/api/browse'
 import { getToken } from '@/utils/auth-token'
 import { promotionTagOf } from '@/utils/coupon'
 import { useCartStore, type CartLine } from '@/store/cart'
+import { useGroupStore } from '@/store/group'
 import { useHistoryStore } from '@/store/history'
 import { productCategoryTextOf } from '@/constants/enums'
 import {
@@ -170,6 +191,44 @@ const route = useRoute()
 const router = useRouter()
 const cart = useCartStore()
 const historyStore = useHistoryStore()
+const group = useGroupStore()
+
+// ---------- 拼单（三期批次 C：本店活动房间存在时加购进房间而非个人购物车） ----------
+const groupRoomHere = computed(
+  () => group.room !== null && group.room.status === 'OPEN' && group.room.shopId === shopId.value,
+)
+
+function goGroupRoom(): void {
+  if (!group.room) return
+  void router.push(`/student/group/${group.room.roomId}`)
+}
+
+async function onStartGroup(): Promise<void> {
+  if (cart.lines.length === 0) return
+  try {
+    await showConfirmDialog({
+      title: '发起拼单',
+      message: '将以当前购物车商品创建拼单房间（6 位房码，成员合购，仅发起人可结算）。确定发起吗？',
+      confirmButtonColor: 'var(--app-color-primary)',
+    })
+  } catch {
+    return
+  }
+  const room = group.createRoom(
+    shopId.value,
+    menu.value?.shop.name ?? `档口 #${shopId.value}`,
+    cart.lines.map((l) => ({
+      skuId: l.skuId,
+      skuName: l.skuName,
+      priceCents: l.priceCents,
+      qty: l.qty,
+      imageUrl: l.imageUrl ?? null,
+    })),
+  )
+  cart.clear() // 商品已转入房间，个人购物车清空防双份
+  showToast(`房间 ${room.roomId} 已创建`)
+  void router.push(`/student/group/${room.roomId}`)
+}
 
 const shopId = computed(() => Number(route.params.id))
 
@@ -295,6 +354,20 @@ function addToCart(line: Omit<CartLine, 'qty'>, qty: number, event?: MouseEvent)
     void router.push({ path: '/login', query: { redirect: route.fullPath } })
     return false
   }
+  // 三期批次 C：本店活动拼单房间存在 → 加购直接进房间（跨店冲突由房间锁 shopId 兜底）
+  if (groupRoomHere.value) {
+    const addResult = group.addLine(
+      { skuId: line.skuId, skuName: line.skuName, priceCents: line.priceCents, imageUrl: line.imageUrl },
+      qty,
+    )
+    if (addResult === 'ok') {
+      showToast('已加入拼单')
+      if (event) flyToCart(event)
+    } else {
+      showToast(addResult === 'ROOM_CLOSED' ? '拼单已结束' : '拼单状态不可加购')
+    }
+    return true
+  }
   const result = cart.add(line, qty)
   if (result === 'conflict') {
     void showConfirmDialog({
@@ -333,6 +406,7 @@ function onAddClick(entry: GroupEntry, event: MouseEvent): void {
       productName: entry.product.name,
       priceCents: sku.priceCents,
       sellable: sku.sellable,
+      imageUrl: imageOf(entry) ?? null,
     },
     1,
     event,
@@ -350,6 +424,7 @@ function onSearchPick(item: ProductSearchItem): void {
       productName: item.productName,
       priceCents: item.priceCents,
       sellable: item.sellable,
+      imageUrl: item.imageUrl ?? null,
     },
     1,
   )
@@ -419,6 +494,7 @@ function onSkuConfirm(payload: {
       productName: entry.product.name,
       priceCents: payload.unitPriceCents, // 含加料的组合单价（分）
       sellable: sku.sellable,
+      imageUrl: imageOf(entry) ?? null,
       toppings: Object.keys(payload.toppings).length > 0 ? payload.toppings : undefined,
     },
     payload.qty,
@@ -657,6 +733,34 @@ onBeforeUnmount(() => {
     color: var(--app-color-text-4);
     font-size: var(--app-font-xs);
     text-align: center;
+  }
+
+  // 拼单入口（三期批次 C：悬浮于购物车条上方，避免被 CartBar 遮挡）
+  &__group-entry {
+    position: fixed;
+    left: var(--app-space-4);
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: var(--app-radius-xl);
+    color: #fff;
+    font-size: var(--app-font-sm);
+    background: linear-gradient(90deg, var(--app-color-primary), var(--app-color-warning));
+    box-shadow: 0 4px 12px rgba(255, 107, 53, 0.35);
+    cursor: pointer;
+
+    &:active {
+      transform: scale(0.96);
+    }
+
+    &--active {
+      background: linear-gradient(90deg, var(--app-color-success), #2fca8a);
+      box-shadow: 0 4px 12px rgba(7, 193, 96, 0.35);
+    }
   }
 }
 </style>
