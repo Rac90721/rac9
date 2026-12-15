@@ -13,3 +13,11 @@ export interface SupportInfo {
   phone: string | null
   channels: SupportChannel[]
 }
+
+/** GET /api/v1/agreements?type=user|privacy 响应（批次 G2） */
+export interface AgreementResult {
+  type: 'user' | 'privacy'
+  title: string
+  content: string
+  updatedAt: string
+}

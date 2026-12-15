@@ -202,10 +202,44 @@ interface Group {
 }
 
 const groups = computed<Group[]>(() => {
-  if (!menu.value) return []
+  const menuData = menu.value
+  if (!menuData) return []
+  // 批次 G2：优先按后端栏目 sections 分组（v5/D 元数据）；无栏目回退 category 分组
+  const sections = menuData.sections ?? []
+  if (sections.length > 0) {
+    const entriesOf = (productId: number): GroupEntry | null => {
+      const product = menuData.products.find((p) => p.id === productId)
+      if (!product) return null
+      const skus = menuData.skus.filter((s) => s.productId === productId)
+      if (skus.length === 0) return null
+      return { product, skus }
+    }
+    const attached = new Set<number>()
+    const sectionGroups = sections
+      .map((sec) => {
+        const products = sec.productIds
+          .map((pid) => {
+            attached.add(pid)
+            return entriesOf(pid)
+          })
+          .filter((e): e is GroupEntry => e !== null)
+        return { category: `sec-${sec.id}`, label: sec.name, products }
+      })
+      .filter((g) => g.products.length > 0)
+    // 未挂任何栏目的商品归入「其他」（保持全部商品可达）
+    const others = menuData.products
+      .filter((p) => !attached.has(p.id))
+      .map((p) => entriesOf(p.id))
+      .filter((e): e is GroupEntry => e !== null)
+    if (others.length > 0) {
+      sectionGroups.push({ category: 'sec-others', label: '其他', products: others })
+    }
+    return sectionGroups
+  }
+  // 回退：category 粗粒度分组（既有行为不变）
   const map = new Map<string, GroupEntry[]>()
-  for (const product of menu.value.products) {
-    const skus = menu.value.skus.filter((s) => s.productId === product.id)
+  for (const product of menuData.products) {
+    const skus = menuData.skus.filter((s) => s.productId === product.id)
     if (skus.length === 0) continue
     const list = map.get(product.category) ?? []
     list.push({ product, skus })

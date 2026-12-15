@@ -25,6 +25,14 @@ export const API = {
   merchantPickupCode: (id: number) => `/merchant/orders/${id}/pickup-code`,
   MERCHANT_PRODUCTS: '/merchant/products',
   merchantSku: (id: number) => `/merchant/skus/${id}`,
+  // 商家端 G1：栏目管理 / 时段维护 / 日对账单（v5/D、P2-15/16 真实端点）
+  merchantShopSections: (shopId: number) => `/merchant/shops/${shopId}/sections`,
+  merchantShopSection: (shopId: number, sectionId: number) =>
+    `/merchant/shops/${shopId}/sections/${sectionId}`,
+  merchantSectionProducts: (shopId: number, sectionId: number) =>
+    `/merchant/shops/${shopId}/sections/${sectionId}/products`,
+  merchantSlot: (slotId: number) => `/merchant/slots/${slotId}`,
+  MERCHANT_STATEMENTS: '/merchant/statements',
   // 购物车
   CART: '/cart',
   cartItem: (skuId: number) => `/cart/items/${skuId}`,
@@ -54,4 +62,7 @@ export const API = {
   CMS_HOME: '/cms/home',
   // 客服通道（V4 真实端点；批次 4 接入；匿名可访问）
   SUPPORT_CHANNELS: '/support',
+  AGREEMENTS: '/agreements',
+  // 图片上传（V4 真实端点；批次 G2 接入；multipart file ≤5MB）
+  UPLOADS: '/uploads',
 } as const

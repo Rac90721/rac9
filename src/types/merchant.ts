@@ -71,3 +71,62 @@ export interface MerchantPickupCode {
   orderId: number
   pickupCode: string
 }
+
+/**
+ * 商品栏目（批次 G1：v5/D 真实端点，sectionView camelCase 形态）。
+ * GET/POST/PUT /merchant/shops/{shopId}/sections[/{sectionId}]
+ */
+export interface ShopSection {
+  sectionId: number
+  /** ≤32 字；同店重名 409 SECTION_NAME_EXISTS */
+  name: string
+  /** 排序（升序展示） */
+  sort: number
+  /** ACTIVE=展示 / INACTIVE=暂不展示 */
+  status: 'ACTIVE' | 'INACTIVE'
+}
+
+/** 新建/更新栏目请求体 */
+export interface ShopSectionInput {
+  name?: string
+  sort?: number
+  status?: 'ACTIVE' | 'INACTIVE'
+}
+
+/** PUT /merchant/shops/{shopId}/sections/{sectionId}/products 请求体（全量替换） */
+export interface AttachProductsInput {
+  productIds: number[]
+}
+
+/**
+ * 日对账单（批次 G1：GET /merchant/statements 行，camelize 后）。
+ * 无数据日接口返回空数组（页面空态）。
+ */
+export interface MerchantStatement {
+  bizDate: string
+  orders: number
+  /** 应收（在途+已送达口径） */
+  receivableCents: number
+  /** 已送达金额 */
+  deliveredCents: number
+  /** 实收（支付入账） */
+  receivedCents: number
+  /** 退款（含取消单） */
+  refundedCents: number
+}
+
+/** PUT /merchant/slots/{id} 请求体（店长维护时段；quota 低于已订自动钳位） */
+export interface MerchantSlotInput {
+  /** 配额（件）；小于 reserved 时后端钳位到 reserved */
+  quota?: number
+  /** OPEN / FROZEN / CLOSED */
+  status?: 'OPEN' | 'FROZEN' | 'CLOSED'
+}
+
+/** PUT /merchant/slots/{id} 响应行 */
+export interface MerchantSlotRow {
+  id: number
+  quota: number
+  reservedCount: number
+  status: string
+}

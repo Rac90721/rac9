@@ -150,6 +150,12 @@ export interface MenuData {
   skuGroups?: SkuGroup[] | null
   /** 加料项（店铺级，带价格追加；后端暂无，空数组时不渲染加料区） */
   toppings?: Topping[] | null
+  /**
+   * 栏目分组元数据（批次 G2：v5/D 裁决 V5-8）。
+   * 仅当店铺存在 ACTIVE 且至少挂 1 个 ON 商品的栏目时返回；无栏目键消失（non_null）。
+   * 有值时档口页按栏目分组渲染；键消失回退 category 粗粒度分组。
+   */
+  sections?: Array<{ id: number; name: string; sort: number; productIds: number[] }> | null
 }
 
 /**

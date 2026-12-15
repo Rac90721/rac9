@@ -90,6 +90,27 @@ export interface MockState {
     shop_id: number | null
     status: string
   }>
+  /** 商品栏目（批次 G1 mock：v5/D 形状，PUT 挂商品仅回显） */
+  merchantSections: Array<{
+    shop_id: number
+    section_id: number
+    name: string
+    sort: number
+    status: string
+  }>
+  /** 时段行（批次 G1 mock：状态化，PUT /merchant/slots/{id} 修改后学生端时段同步变化） */
+  shopSlots: Array<{
+    campus_slot_id: number
+    biz_date: string
+    time_window: string
+    campus_quota: number
+    campus_reserved: number
+    campus_status: string
+    shop_slot_id: number
+    shop_quota: number
+    shop_reserved: number
+    shop_status: string
+  }>
 }
 
 export function createMockState(): MockState {
@@ -119,6 +140,16 @@ export function createMockState(): MockState {
       { id: 4, name: '满 15 减 3', amount_cents: 300, min_order_cents: 1500, expire_date: in7, shop_id: null, status: 'OWNED' },
       { id: 5, name: '无门槛 1 元券', amount_cents: 100, min_order_cents: 0, expire_date: dayjs().subtract(2, 'day').format('YYYY-MM-DD'), shop_id: null, status: 'USED' },
       { id: 6, name: '满 10 减 2', amount_cents: 200, min_order_cents: 1000, expire_date: dayjs().subtract(1, 'day').format('YYYY-MM-DD'), shop_id: null, status: 'EXPIRED' },
+    ],
+    merchantSections: [
+      { shop_id: 1, section_id: 1, name: '招牌套餐', sort: 1, status: 'ACTIVE' },
+      { shop_id: 1, section_id: 2, name: '饮品', sort: 2, status: 'ACTIVE' },
+      { shop_id: 2, section_id: 3, name: '今日特惠', sort: 1, status: 'ACTIVE' },
+      { shop_id: 3, section_id: 4, name: '零食饮料', sort: 1, status: 'ACTIVE' },
+    ],
+    shopSlots: [
+      { campus_slot_id: 101, biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'), time_window: '11:00-11:30', campus_quota: 6, campus_reserved: 1, campus_status: 'OPEN', shop_slot_id: 201, shop_quota: 10, shop_reserved: 2, shop_status: 'OPEN' },
+      { campus_slot_id: 102, biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'), time_window: '11:30-12:00', campus_quota: 6, campus_reserved: 0, campus_status: 'OPEN', shop_slot_id: 202, shop_quota: 10, shop_reserved: 0, shop_status: 'OPEN' },
     ],
   }
 }
@@ -203,14 +234,20 @@ export function handle(
         { id: 12, name: '椰果', price_cents: 200 },
         { id: 13, name: '布丁', price_cents: 300 },
       ],
+      // 栏目分组元数据（批次 G2：仅 1 号店有 → 演示 sections 分组；2/3 号店键消失 → 回退 category）
+      ...(shopId === 1
+        ? {
+            sections: [
+              { id: 1, name: '招牌套餐', sort: 1, product_ids: [3, 5] },
+              { id: 2, name: '饮品', sort: 2, product_ids: [5] },
+            ],
+          }
+        : {}),
     }
   }
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/delivery-slots$/.test(path)) {
-    const tomorrow = dayjs().add(1, 'day').format('YYYY-MM-DD')
-    return [
-      { campus_slot_id: 101, biz_date: tomorrow, time_window: '11:00-11:30', campus_quota: 6, campus_reserved: 1, campus_status: 'OPEN', shop_slot_id: 201, shop_quota: 10, shop_reserved: 2, shop_status: 'OPEN' },
-      { campus_slot_id: 102, biz_date: tomorrow, time_window: '11:30-12:00', campus_quota: 6, campus_reserved: 0, campus_status: 'OPEN', shop_slot_id: 202, shop_quota: 10, shop_reserved: 0, shop_status: 'OPEN' },
-    ]
+    // 批次 G1：状态化（PUT /merchant/slots/{id} 修改后此处同步变化，学生端时段选择联动）
+    return state.shopSlots.map((s) => ({ ...s }))
   }
   if (method === 'GET' && path === '/api/v1/campuses') {
     return [{ id: 1, name: '滨海校区', status: 'ACTIVE' }]
@@ -340,6 +377,23 @@ export function handle(
         { type: 'WECHAT', value: 'campus-delivery' },
       ],
     }
+  }
+  // ---- 协议文本（批次 G2：对齐真实后端 /agreements 形状，匿名可访问） ----
+  if (method === 'GET' && path === '/api/v1/agreements') {
+    const type = query.type === 'privacy' ? 'privacy' : 'user'
+    return {
+      type,
+      title: type === 'privacy' ? '校园外卖购物平台隐私政策' : '校园外卖购物平台用户服务协议',
+      content:
+        type === 'privacy'
+          ? '一、信息收集。我们仅收集完成订单履约所必需的信息（手机号、交付点、支付凭证）。\n二、信息使用。你的信息仅用于订单履约、售后处理与平台安全风控。\n三、信息共享。未经你授权，我们不会向第三方提供你的个人信息。\n四、联系方式。如有隐私相关问题，请通过订单售后入口联系平台客服。'
+          : '一、协议的接受与修改。欢迎使用校园外卖购物平台。您通过注册账号、实际使用本平台服务，即视为您已充分阅读、理解并接受本协议的全部内容。\n二、账号与使用规范。您应当以真实身份信息注册账号，并妥善保管账号口令与短信验证码。\n三、订单规则。下单支付后请留意配送时段；取消与售后规则以订单页面展示为准。\n四、联系方式。如有疑问，请通过订单售后入口联系平台客服。',
+      updatedAt: '2026-12-11',
+    }
+  }
+  // ---- 图片上传（批次 G2：对齐真实后端 POST /uploads 形状；演示返回可展示图源） ----
+  if (method === 'POST' && path === '/api/v1/uploads') {
+    return { id: 900001, url: REVIEW_IMAGES[0] }
   }
 
   // ---- 认证域 ----
@@ -595,7 +649,7 @@ export function handle(
     }
   }
   if (method === 'POST' && /^\/api\/v1\/merchant\/orders\/\d+\/actions$/.test(path)) {
-    const id = Number(path.split('/')[4])
+    const id = Number(path.split('/')[5])
     const req = (body ?? {}) as { action?: string }
     const order = state.merchantOrders.find((o) => o.id === id)
     if (!order) return undefined
@@ -616,7 +670,7 @@ export function handle(
     return { orderId: id, status: order.status }
   }
   if (method === 'GET' && /^\/api\/v1\/merchant\/orders\/\d+\/pickup-code$/.test(path)) {
-    return { orderId: Number(path.split('/')[4]), pickupCode: '48291357' }
+    return { orderId: Number(path.split('/')[5]), pickupCode: '48291357' }
   }
   if (method === 'PATCH' && /^\/api\/v1\/merchant\/skus\/\d+$/.test(path)) {
     return { skuId: Number(path.split('/').pop()), updated: true }
@@ -624,6 +678,75 @@ export function handle(
   if (method === 'POST' && path === '/api/v1/merchant/products') {
     const req = (body ?? {}) as { name?: string; category?: string }
     return { productId: 99, name: req.name ?? '新商品', category: req.category ?? 'FOOD' }
+  }
+
+  // ---- 商家端 G1：栏目管理（v5/D 形状：sectionView camelCase） ----
+  if (method === 'GET' && /^\/api\/v1\/merchant\/shops\/\d+\/sections$/.test(path)) {
+    const shopId = Number(path.split('/')[5])
+    return state.merchantSections
+      .filter((s) => s.shop_id === shopId)
+      .sort((a, b) => a.sort - b.sort)
+      .map((s) => ({ sectionId: s.section_id, name: s.name, sort: s.sort, status: s.status }))
+  }
+  if (method === 'POST' && /^\/api\/v1\/merchant\/shops\/\d+\/sections$/.test(path)) {
+    const shopId = Number(path.split('/')[5])
+    const req = (body ?? {}) as { name?: string; sort?: number }
+    const sectionId = 900 + state.merchantSections.length + 1
+    const row = {
+      shop_id: shopId,
+      section_id: sectionId,
+      name: (req.name ?? '新栏目').trim(),
+      sort: req.sort ?? 0,
+      status: 'ACTIVE',
+    }
+    state.merchantSections.push(row)
+    return { sectionId, name: row.name, sort: row.sort, status: row.status }
+  }
+  if (method === 'PUT' && /^\/api\/v1\/merchant\/shops\/\d+\/sections\/\d+\/products$/.test(path)) {
+    const sectionId = Number(path.split('/').pop())
+    const req = (body ?? {}) as { productIds?: number[] }
+    return { sectionId, productIds: req.productIds ?? [] }
+  }
+  if (method === 'PUT' && /^\/api\/v1\/merchant\/shops\/\d+\/sections\/\d+$/.test(path)) {
+    const sectionId = Number(path.split('/').pop())
+    const req = (body ?? {}) as { name?: string; sort?: number; status?: string }
+    const row = state.merchantSections.find((s) => s.section_id === sectionId)
+    if (!row) return undefined
+    if (req.name !== undefined) row.name = req.name
+    if (req.sort !== undefined) row.sort = req.sort
+    if (req.status !== undefined) row.status = req.status
+    return { sectionId, name: row.name, sort: row.sort, status: row.status }
+  }
+  if (method === 'DELETE' && /^\/api\/v1\/merchant\/shops\/\d+\/sections\/\d+$/.test(path)) {
+    const sectionId = Number(path.split('/').pop())
+    state.merchantSections = state.merchantSections.filter((s) => s.section_id !== sectionId)
+    return { deleted: true, sectionId }
+  }
+
+  // ---- 商家端 G1：时段维护（P2-15） ----
+  if (method === 'PUT' && /^\/api\/v1\/merchant\/slots\/\d+$/.test(path)) {
+    const slotId = Number(path.split('/').pop())
+    const req = (body ?? {}) as { quota?: number; status?: string }
+    const row = state.shopSlots.find((s) => s.shop_slot_id === slotId)
+    if (!row) return undefined
+    if (typeof req.quota === 'number') row.shop_quota = Math.max(req.quota, row.shop_reserved)
+    if (req.status !== undefined) row.shop_status = req.status
+    return { id: slotId, quota: row.shop_quota, reserved_count: row.shop_reserved, status: row.shop_status }
+  }
+
+  // ---- 商家端 G1：日对账单（P2-16） ----
+  if (method === 'GET' && path === '/api/v1/merchant/statements') {
+    const date = query.date ?? dayjs().format('YYYY-MM-DD')
+    return [
+      {
+        biz_date: date,
+        orders: 12,
+        receivable_cents: 23400,
+        delivered_cents: 20000,
+        received_cents: 18000,
+        refunded_cents: 3400,
+      },
+    ]
   }
 
   return undefined

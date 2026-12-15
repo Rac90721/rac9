@@ -56,6 +56,7 @@ import { showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
 import { getOrderDetail } from '@/api/order'
 import { createReview } from '@/api/review'
+import { uploadImage } from '@/api/upload'
 import { useShopStore } from '@/store/shop'
 import { validateReviewInput } from '@/utils/review'
 import type { UploaderFileListItem } from 'vant'
@@ -89,13 +90,25 @@ const content = ref('')
 const fileList = ref<UploaderFileListItem[]>([])
 const submitting = ref(false)
 
+/** 单图提交策略（批次 G2）：File 走真实 POST /uploads 拿 URL；失败降级本地 base64，不阻断提交 */
+async function uploadFileOrFallback(f: UploaderFileListItem): Promise<string> {
+  if (f.file) {
+    try {
+      const result = await uploadImage(f.file, { silent: true })
+      if (result && result.url) return result.url
+    } catch {
+      // 上传失败：降级本地内容
+    }
+  }
+  return f.content ? String(f.content) : f.url ?? ''
+}
+
 async function onSubmit(): Promise<void> {
   if (submitting.value) return
-  // 本地预览图（演示级：base64 占位，后端图片上传接口落地后换 URL）
-  const images = fileList.value
+  const preliminary = fileList.value
     .map((f) => (f.content ? String(f.content) : f.url ?? ''))
     .filter((url) => url !== '')
-  const validation = validateReviewInput({ rating: rating.value, content: content.value, images })
+  const validation = validateReviewInput({ rating: rating.value, content: content.value, images: preliminary })
   if (!validation.valid) {
     showToast(validation.message ?? '评价内容不合法')
     return
@@ -107,6 +120,10 @@ async function onSubmit(): Promise<void> {
 
   submitting.value = true
   try {
+    // 逐张上传（≤5MB 已由 van-uploader max-size + oversize 拦截）
+    const images = (await Promise.all(fileList.value.map(uploadFileOrFallback))).filter(
+      (url) => url !== '',
+    )
     await createReview({
       orderId: orderId.value,
       shopId: detail.value.order.shopId,
