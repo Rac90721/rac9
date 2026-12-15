@@ -43,6 +43,9 @@
       />
     </div>
 
+    <!-- 店内搜索（批次 1：GET /shops/{id}/products/search，结果点按直接加购） -->
+    <ShopSearchBar v-if="menu" :shop-id="shopId" @pick="onSearchPick" />
+
     <!-- 三态 -->
     <LoadingSkeleton v-if="showSkeleton" type="detail" />
     <template v-else-if="showError">
@@ -157,8 +160,10 @@ import {
   MenuSkuPopup,
   Money,
   ReviewPanel,
+  ShopSearchBar,
 } from '@/components'
 import type { ShopProduct, ShopSku, SkuGroup, Topping } from '@/types/browse'
+import type { ProductSearchItem } from '@/types/search'
 
 const route = useRoute()
 const router = useRouter()
@@ -284,6 +289,23 @@ function onAddClick(entry: GroupEntry, event: MouseEvent): void {
     1,
     event,
   )
+}
+
+/** 店内搜索结果点选：直接加购（搜索结果是单个 SKU 维度，无多规格弹层） */
+function onSearchPick(item: ProductSearchItem): void {
+  addToCart(
+    {
+      shopId: item.shopId,
+      skuId: item.skuId,
+      skuName: item.skuName,
+      productId: item.productId,
+      productName: item.productName,
+      priceCents: item.priceCents,
+      sellable: item.sellable,
+    },
+    1,
+  )
+  showToast('已加入购物车')
 }
 
 /** 减购：找该商品下购物车中已有数量的 sku 行 */

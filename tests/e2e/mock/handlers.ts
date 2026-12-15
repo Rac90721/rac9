@@ -5,7 +5,54 @@
  * 数据对齐 V3 后端真实响应契约（snake_case 行 + camelCase 手工字段混用、non_null 语义）。
  */
 import dayjs from 'dayjs'
-import { DISH_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
+import { DISH_IMAGES, REVIEW_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
+
+/** 商品搜索种子（批次 1：/search/products 与店内搜索共用，对齐菜单域商品） */
+const SEARCH_PRODUCT_SEEDS = [
+  { sku_id: 3, sku_name: '微辣', product_id: 3, product_name: '宫保鸡丁饭', price_cents: 1300, shop_id: 1, shop_name: '第一食堂快餐', sellable: 25, status: 'ON', image_url: DISH_IMAGES[3] },
+  { sku_id: 4, sku_name: '550ml', product_id: 4, product_name: '矿泉水 550ml', price_cents: 200, shop_id: 3, shop_name: '校园便利店', sellable: 50, status: 'ON', image_url: DISH_IMAGES[4] },
+  { sku_id: 51, sku_name: '中杯', product_id: 5, product_name: '珍珠奶茶', price_cents: 900, shop_id: 1, shop_name: '第一食堂快餐', sellable: 40, status: 'ON', image_url: DISH_IMAGES[5] },
+  { sku_id: 61, sku_name: '标准份', product_id: 6, product_name: '黄焖鸡米饭', price_cents: 1500, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 30, status: 'ON', image_url: DISH_IMAGES[3] },
+  { sku_id: 62, sku_name: '标准份', product_id: 7, product_name: '麻辣烫', price_cents: 1200, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 20, status: 'ON', image_url: DISH_IMAGES[5] },
+]
+
+/** 评价种子（批次 2：/shops/{id}/reviews 与提交评价共用；对齐后端 snake_case 形状） */
+function reviewSeedsOf(shopId: number) {
+  const base = dayjs()
+  return [
+    {
+      id: shopId * 1000 + 1,
+      user_id: 101,
+      user_name: '干饭人小王',
+      rating: 5,
+      content: '宫保鸡丁饭真的很顶！鸡肉给的量足，花生米脆脆的，微辣刚刚好，米饭也是热的。就是高峰期排队出餐慢了点，建议错峰下单。整体五星推荐！',
+      images: [{ id: 1, url: REVIEW_IMAGES[0] }, { id: 2, url: REVIEW_IMAGES[1] }, { id: 3, url: REVIEW_IMAGES[2] }],
+      likes: 24,
+      created_at: base.subtract(2, 'hour').toISOString(),
+      reply: { content: '感谢支持！高峰期我们会加派人手，欢迎再来～', created_at: base.subtract(1, 'hour').toISOString() },
+    },
+    {
+      id: shopId * 1000 + 2,
+      user_id: 102,
+      user_name: '图书馆常驻选手',
+      rating: 5,
+      content: '送餐速度很快，从下单到送到楼下只用了 18 分钟。包装很用心，汤汁一点没洒。味道赞！',
+      images: [{ id: 1, url: REVIEW_IMAGES[3] }, { id: 2, url: REVIEW_IMAGES[4] }],
+      likes: 31,
+      created_at: base.subtract(1, 'day').toISOString(),
+    },
+    {
+      id: shopId * 1000 + 3,
+      user_id: 0, // 匿名
+      user_name: '匿名用户',
+      rating: 3,
+      content: '中规中矩吧，配送费 2 块钱可以接受，就是打包盒有点软，拿到手的时候有一点点变形，不影响吃。',
+      images: [],
+      likes: 3,
+      created_at: base.subtract(3, 'day').toISOString(),
+    },
+  ]
+}
 
 export interface MockState {
   orderCount: number
@@ -23,9 +70,22 @@ export interface MockState {
     delivery_point_name: string
     created_at: string
   }>
+  /** 券包（批次 2 mock：AVAILABLE 领取后转 OWNED，与后端四态语义一致） */
+  coupons: Array<{
+    id: number
+    name: string
+    amount_cents: number
+    min_order_cents: number
+    expire_date: string
+    shop_id: number | null
+    status: string
+  }>
 }
 
 export function createMockState(): MockState {
+  const in30 = dayjs().add(30, 'day').format('YYYY-MM-DD')
+  const in15 = dayjs().add(15, 'day').format('YYYY-MM-DD')
+  const in7 = dayjs().add(7, 'day').format('YYYY-MM-DD')
   return {
     orderCount: 0,
     lastOrder: null,
@@ -41,6 +101,14 @@ export function createMockState(): MockState {
         delivery_point_name: '东区 3 栋南门',
         created_at: iso(dayjs()),
       },
+    ],
+    coupons: [
+      { id: 1, name: '满 20 减 5', amount_cents: 500, min_order_cents: 2000, expire_date: in30, shop_id: null, status: 'AVAILABLE' },
+      { id: 2, name: '满 30 减 8', amount_cents: 800, min_order_cents: 3000, expire_date: in30, shop_id: null, status: 'AVAILABLE' },
+      { id: 3, name: '无门槛 3 元券', amount_cents: 300, min_order_cents: 0, expire_date: in15, shop_id: null, status: 'AVAILABLE' },
+      { id: 4, name: '满 15 减 3', amount_cents: 300, min_order_cents: 1500, expire_date: in7, shop_id: null, status: 'OWNED' },
+      { id: 5, name: '无门槛 1 元券', amount_cents: 100, min_order_cents: 0, expire_date: dayjs().subtract(2, 'day').format('YYYY-MM-DD'), shop_id: null, status: 'USED' },
+      { id: 6, name: '满 10 减 2', amount_cents: 200, min_order_cents: 1000, expire_date: dayjs().subtract(1, 'day').format('YYYY-MM-DD'), shop_id: null, status: 'EXPIRED' },
     ],
   }
 }
@@ -136,6 +204,132 @@ export function handle(
   }
   if (method === 'GET' && path === '/api/v1/campuses') {
     return [{ id: 1, name: '滨海校区', status: 'ACTIVE' }]
+  }
+
+  // ---- 搜索域（批次 1：对齐真实后端 /search/* 形状） ----
+  if (method === 'GET' && path === '/api/v1/search/hot') {
+    return {
+      keywords: [
+        { keyword: '黄焖鸡', score: 120 },
+        { keyword: '奶茶', score: 98 },
+        { keyword: '麻辣烫', score: 76 },
+        { keyword: '套餐', score: 55 },
+        { keyword: '矿泉水', score: 30 },
+      ],
+    }
+  }
+  if (method === 'GET' && path === '/api/v1/search/suggest') {
+    const kw = (query.keyword ?? '').trim()
+    const pool = ['黄焖鸡米饭', '珍珠奶茶', '麻辣烫', '套餐', '矿泉水']
+    return { suggestions: kw ? pool.filter((s) => s.includes(kw)) : [] }
+  }
+  if (method === 'GET' && path === '/api/v1/search/products') {
+    const kw = (query.keyword ?? '').trim().toLowerCase()
+    if (!kw) return { items: [], next_cursor: null }
+    const items = SEARCH_PRODUCT_SEEDS.filter(
+      (s) => s.product_name.toLowerCase().includes(kw) || s.sku_name.toLowerCase().includes(kw),
+    )
+    return { items, next_cursor: null }
+  }
+  if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/products\/search$/.test(path)) {
+    const shopId = Number(path.match(/shops\/(\d+)/)?.[1] ?? 1)
+    const kw = (query.keyword ?? '').trim().toLowerCase()
+    const items = kw
+      ? SEARCH_PRODUCT_SEEDS.filter(
+          (s) =>
+            s.shop_id === shopId &&
+            (s.product_name.toLowerCase().includes(kw) || s.sku_name.toLowerCase().includes(kw)),
+        )
+      : []
+    return { items, next_cursor: null }
+  }
+
+  // ---- 评价域（批次 2：对齐真实后端 /shops/{id}/reviews 形状） ----
+  if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/reviews$/.test(path)) {
+    const shopId = Number(path.match(/shops\/(\d+)/)?.[1] ?? 1)
+    const reviews = reviewSeedsOf(shopId)
+    return {
+      summary: {
+        avg_rating: 4.8,
+        total: 326,
+        tags: [
+          { text: '味道赞', count: 128 },
+          { text: '分量足', count: 96 },
+          { text: '送餐快', count: 74 },
+          { text: '包装好', count: 51 },
+          { text: '性价比高', count: 43 },
+        ],
+      },
+      reviews,
+      next_cursor: null,
+    }
+  }
+  if (method === 'POST' && /^\/api\/v1\/orders\/\d+\/reviews$/.test(path)) {
+    const orderId = Number(path.match(/orders\/(\d+)/)?.[1] ?? 0)
+    return { reviewId: 900000 + orderId }
+  }
+
+  // ---- 券域（批次 2：对齐真实后端 /coupons 四态合成） ----
+  if (method === 'GET' && path === '/api/v1/coupons') {
+    return { coupons: state.coupons.map((c) => ({ ...c })) }
+  }
+  if (method === 'POST' && /^\/api\/v1\/coupons\/\d+\/claim$/.test(path)) {
+    const templateId = Number(path.match(/coupons\/(\d+)/)?.[1] ?? 0)
+    const coupon = state.coupons.find((c) => c.id === templateId && c.status === 'AVAILABLE')
+    if (coupon) coupon.status = 'OWNED'
+    return { couponId: coupon?.id ?? templateId, claimed: true }
+  }
+
+  // ---- CMS 首页装修（批次 4：对齐真实后端 /cms/home 形状） ----
+  if (method === 'GET' && path === '/api/v1/cms/home') {
+    return {
+      banners: [
+        { id: 'banner-1', title: '开学季满减风暴', subtitle: '满 20 减 5 · 全场通用', image_url: SHOP_COVERS[1], gradient: ['#FF6B35', '#FF9A3D'], link: '/student/search?keyword=套餐', available: true },
+        { id: 'banner-2', title: '奶茶第二杯半价', subtitle: '下午茶能量补给', image_url: SHOP_COVERS[2], gradient: ['#FF9A3D', '#FFC53D'], link: '/student/search?keyword=奶茶', available: true },
+      ],
+      kingkong: [],
+    }
+  }
+
+  // ---- 个性化推荐（批次 4：对齐真实后端 order_page 场景，数组响应） ----
+  if (method === 'GET' && path === '/api/v1/users/me/recommendations') {
+    return [
+      {
+        reason: 'RECENT_BUY',
+        reason_text: '你 3 天前买过，复购好评率高',
+        score: 0.92,
+        shop: { id: 1, name: '第一食堂快餐', image_url: SHOP_COVERS[1], lng: 113.9352, lat: 22.5489, category: 'FOOD', phone: '0755-86010001', status: 'OPEN', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, rating: 4.8, monthly_sales: 326 },
+        product: { id: 3, name: '宫保鸡丁饭', category: 'FOOD', description: '微辣鲜香' },
+        sku: { id: 3, name: '微辣', price_cents: 1300, sellable: 25, status: 'ON', image_url: DISH_IMAGES[3] },
+      },
+      {
+        reason: 'POPULAR',
+        reason_text: '同校同学都在点',
+        score: 0.88,
+        shop: { id: 1, name: '第一食堂快餐', image_url: SHOP_COVERS[1], lng: 113.9352, lat: 22.5489, category: 'FOOD', phone: '0755-86010001', status: 'OPEN', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, rating: 4.8, monthly_sales: 326 },
+        product: { id: 5, name: '珍珠奶茶', category: 'FOOD', description: 'Q 弹珍珠' },
+        sku: { id: 51, name: '中杯', price_cents: 900, sellable: 40, status: 'ON', image_url: DISH_IMAGES[5] },
+      },
+      {
+        reason: 'POPULAR',
+        reason_text: '晚高峰下单热榜',
+        score: 0.79,
+        shop: { id: 2, name: '二食堂套餐窗口', image_url: SHOP_COVERS[2], lng: 113.9398, lat: 22.5502, category: 'FOOD', phone: '0755-86010002', status: 'OPEN', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, rating: 4.6, monthly_sales: 512 },
+        product: { id: 6, name: '黄焖鸡米饭', category: 'FOOD', description: '浓香入味' },
+        sku: { id: 61, name: '标准份', price_cents: 1500, sellable: 30, status: 'ON', image_url: DISH_IMAGES[3] },
+      },
+    ]
+  }
+
+  // ---- 客服通道（批次 4：对齐真实后端 /support 形状，匿名可访问） ----
+  if (method === 'GET' && path === '/api/v1/support') {
+    return {
+      phone: '400-800-2026',
+      channels: [
+        { type: 'QQ', value: '800123456' },
+        { type: 'WECHAT', value: 'campus-delivery' },
+      ],
+    }
   }
 
   // ---- 认证域 ----

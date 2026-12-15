@@ -7,7 +7,8 @@ import { useUserStore } from '@/store/user'
  * 全局路由守卫：
  * - 白名单（meta.public）：登录页、首页（含搜索）、档口详情页（游客可浏览菜单）、404
  * - 受限路由（购物车结算/订单/跟踪等）：未登录跳登录页并记录回跳地址
- * - 已登录访问登录页：直接放行回跳目标（或首页）
+ * - 已登录访问登录页：按 principal 分流回跳（批次 3：V6 口径——学生回学生首页、
+ *   商家回商家工作台；redirect 跨端时回落本端首页，防串端）
  * - 学生端区域仅 STUDENT 身份可进（其他身份提示并清理会话）
  *
  * 401 主动跳转由 request.ts 的 onUnauthorized 处理器负责（main.ts 注册），此处只管「未带令牌」场景。
@@ -17,10 +18,16 @@ export function setupGuards(router: Router): void {
     const token = getToken()
     const userStore = useUserStore()
 
-    // 已登录访问登录页 → 回跳（redirect 参数）或首页
+    /** 当前身份默认首页（按 principal 分流） */
+    const homePathOf = (): string => (userStore.isShop ? '/admin/orders' : '/student/home')
+
+    // 已登录访问登录页 → 按身份回跳：redirect 与本端一致才采用，跨端回落到本端首页
     if (to.path === '/login' && token) {
-      const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : '/student/home'
-      return { path: redirect }
+      const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : ''
+      const sameZone =
+        (userStore.isShop && redirect.startsWith('/admin')) ||
+        (!userStore.isShop && redirect.startsWith('/student'))
+      return { path: sameZone ? redirect : homePathOf() }
     }
 
     // 白名单放行（游客可浏览）

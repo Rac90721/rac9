@@ -286,6 +286,14 @@ export const FULFILL_TYPE_TEXT: Record<FulfillType, string> = {
   [FulfillType.SELF_PICKUP]: '到店自取',
 }
 
+/**
+ * 履约方式归一（批次 3：后端 V4.1 起订单含 take_type 快照，缺省/非法值回落 DELIVERY）。
+ * 兼容旧后端（键缺失）与未知值，绝不因脏数据抛错。
+ */
+export function fulfillTypeOf(value?: string | null): FulfillType {
+  return value === FulfillType.SELF_PICKUP ? FulfillType.SELF_PICKUP : FulfillType.DELIVERY
+}
+
 // ==================== 支付渠道 ====================
 
 /**

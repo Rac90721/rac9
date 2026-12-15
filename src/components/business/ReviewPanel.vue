@@ -4,7 +4,7 @@
     <LoadingSkeleton v-if="loading" type="list" :rows="4" />
     <template v-else-if="error">
       <van-empty image="network" description="网络异常，请检查网络连接">
-        <van-button size="small" type="primary" round @click="refresh">重新加载</van-button>
+        <van-button size="small" type="primary" round @click="loadFirst">重新加载</van-button>
       </van-empty>
     </template>
     <EmptyState
@@ -14,14 +14,14 @@
     />
 
     <template v-else-if="result">
-      <!-- 综合评分卡 -->
+      <!-- 综合评分卡（无评价店 avgRating 为 undefined → 显示「--」） -->
       <div class="review-panel__summary">
         <div class="review-panel__score">
           <span class="review-panel__score-num">{{ formatAvgRating(result.summary.avgRating) }}</span>
           <span class="review-panel__score-unit">分</span>
         </div>
         <div class="review-panel__score-side">
-          <van-rate :model-value="result.summary.avgRating" readonly allow-half :size="14" color="var(--app-color-warning)" />
+          <van-rate :model-value="result.summary.avgRating ?? 0" readonly allow-half :size="14" color="var(--app-color-warning)" />
           <span class="review-panel__total">共 {{ result.summary.total }} 条评价</span>
         </div>
       </div>
@@ -48,6 +48,11 @@
           <van-rate :model-value="review.rating" readonly :size="12" color="var(--app-color-warning)" />
         </div>
         <p class="review-panel__content">{{ review.content }}</p>
+        <!-- 商家回复（批次 2：后端 review_reply 表，有回复才渲染） -->
+        <div v-if="review.reply" class="review-panel__reply">
+          <span class="review-panel__reply-label">商家回复</span>
+          <span class="review-panel__reply-content">{{ review.reply.content }}</span>
+        </div>
         <!-- 图片（最多 3 张，圆角，点击大图预览） -->
         <div v-if="review.images.length > 0" class="review-panel__images">
           <AppImage
@@ -72,12 +77,27 @@
           </button>
         </div>
       </div>
+
+      <!-- 加载更多（后端 cursor 分页） -->
+      <div v-if="nextCursor" class="review-panel__more">
+        <van-button
+          size="small"
+          round
+          plain
+          type="primary"
+          :loading="loadingMore"
+          loading-text="加载中"
+          @click="loadMore"
+        >
+          加载更多评价
+        </van-button>
+      </div>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { showImagePreview } from 'vant'
 import { useRequest } from '@/api/useRequest'
 import { getShopReviews } from '@/api/review'
@@ -94,12 +114,42 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const { data: result, loading, error, refresh } = useRequest(getShopReviews, {
-  defaultParams: [props.shopId],
-  refreshDeps: [() => props.shopId],
-})
+const { data: result, loading, error, run } = useRequest(getShopReviews, { manual: true })
 
-const reviews = computed<ShopReview[]>(() => result.value?.reviews ?? [])
+/** 累计列表（批次 2：后端 cursor 分页，逐页追加） */
+const reviews = ref<ShopReview[]>([])
+const nextCursor = ref<string | null>(null)
+const loadingMore = ref(false)
+
+async function loadFirst(): Promise<void> {
+  const data = await run(props.shopId, { limit: 20 }, { silent: true })
+  reviews.value = data?.reviews ?? []
+  nextCursor.value = data?.nextCursor ?? null
+}
+
+async function loadMore(): Promise<void> {
+  if (!nextCursor.value || loadingMore.value) return
+  loadingMore.value = true
+  const data = await run(
+    props.shopId,
+    { cursor: nextCursor.value, limit: 20 },
+    { silent: true },
+  )
+  if (data) {
+    reviews.value = [...reviews.value, ...data.reviews]
+    nextCursor.value = data.nextCursor ?? null
+  }
+  loadingMore.value = false
+}
+
+watch(
+  () => props.shopId,
+  () => void loadFirst(),
+)
+
+onMounted(() => {
+  void loadFirst()
+})
 
 function previewImages(images: ReviewImage[], startId: number): void {
   void showImagePreview({
@@ -233,6 +283,34 @@ function toggleLike(review: ShopReview): void {
     display: flex;
     gap: var(--app-space-2);
     margin-bottom: var(--app-space-2);
+  }
+
+  &__reply {
+    display: flex;
+    gap: var(--app-space-2);
+    padding: var(--app-space-2) var(--app-space-3);
+    margin-bottom: var(--app-space-2);
+    border-radius: var(--app-radius-md);
+    background: var(--app-color-primary-soft);
+  }
+
+  &__reply-label {
+    flex-shrink: 0;
+    color: var(--app-color-primary-deep);
+    font-size: var(--app-font-xs);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__reply-content {
+    color: var(--app-color-text-2);
+    font-size: var(--app-font-sm);
+    line-height: 1.5;
+  }
+
+  &__more {
+    display: flex;
+    justify-content: center;
+    padding: var(--app-space-3) 0;
   }
 
   &__image {

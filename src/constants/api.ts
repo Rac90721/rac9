@@ -37,4 +37,21 @@ export const API = {
   debugMockSuccess: (paymentId: number) => `/debug/payments/${paymentId}/mock-success`,
   orderTracking: (orderId: number) => `/orders/${orderId}/tracking`,
   orderAfterSales: (orderId: number) => `/orders/${orderId}/after-sales`,
+  // 搜索（V4 真实端点；批次 1 接入）
+  SEARCH_PRODUCTS: '/search/products',
+  SEARCH_HOT: '/search/hot',
+  SEARCH_SUGGEST: '/search/suggest',
+  shopProductSearch: (shopId: number) => `/shops/${shopId}/products/search`,
+  // 评价（V4 真实端点；批次 2 接入）
+  shopReviews: (shopId: number) => `/shops/${shopId}/reviews`,
+  orderReviews: (orderId: number) => `/orders/${orderId}/reviews`,
+  // 优惠券（V4 真实端点；批次 2 接入）
+  COUPONS: '/coupons',
+  couponClaim: (templateId: number) => `/coupons/${templateId}/claim`,
+  // 个性化推荐（V5 真实端点；批次 4 接入）
+  RECOMMENDATIONS: '/users/me/recommendations',
+  // CMS 首页装修（V4 真实端点；批次 4 接入）
+  CMS_HOME: '/cms/home',
+  // 客服通道（V4 真实端点；批次 4 接入；匿名可访问）
+  SUPPORT_CHANNELS: '/support',
 } as const

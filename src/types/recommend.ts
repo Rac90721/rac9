@@ -1,0 +1,50 @@
+/**
+ * 个性化推荐类型（批次 4：接真实后端 V5 契约）。
+ * GET /users/me/recommendations?scene=order_page（需 STUDENT 登录；仅支持 order_page 场景）
+ * 响应为数组（TOP 6）：分数降序 → 距离升序 → shop_id 升序。
+ */
+
+export interface RecommendShop {
+  id: number
+  name: string
+  imageUrl: string | null
+  lng: number | null
+  lat: number | null
+  category: string | null
+  phone: string | null
+  status: string
+  packingFeeCents: number
+  deliveryFeeCents: number
+  minOrderCents: number
+  rating: number | null
+  monthlySales: number | null
+}
+
+export interface RecommendProduct {
+  id: number
+  name: string
+  category: string | null
+  description: string | null
+}
+
+export interface RecommendSku {
+  id: number
+  name: string
+  priceCents: number
+  sellable: number
+  status: string
+  imageUrl: string | null
+}
+
+export interface RecommendItem {
+  /** 推荐理由（wire 枚举，如「最近常买」） */
+  reason: string
+  /** 推荐理由中文文案（如「你 3 天前买过」） */
+  reasonText: string
+  score: number
+  /** 无锚点时键消失 */
+  distanceM?: number | null
+  shop: RecommendShop
+  product: RecommendProduct
+  sku: RecommendSku
+}

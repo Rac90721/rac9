@@ -1,7 +1,7 @@
 /**
- * 评价域类型（批次 3-1，演示级）。
- * ⚠️ 后端暂无评价体系（联调清单 #8 未解决）——api/review.ts 为本地 mock 实现
- * （延时模拟 + REST 签名预留），后端补接口后仅替换实现文件。
+ * 评价域类型（批次 2：对齐真实后端 V4 契约）。
+ * - GET /shops/{id}/reviews → { summary, reviews, next_cursor }
+ * - POST /orders/{id}/reviews → { reviewId }（422/409 错误码由 request 层 Toast 后端中文消息）
  */
 
 export interface ReviewImage {
@@ -9,27 +9,36 @@ export interface ReviewImage {
   url: string
 }
 
+/** 商家回复（后端 review_reply 表；无回复时键消失） */
+export interface ReviewReply {
+  content: string
+  createdAt: string
+}
+
 /** 单条评价 */
 export interface ShopReview {
   id: number
+  /** 匿名评价为 0（展示层按「匿名用户」处理，后端已给 userName） */
   userId: number
   userName: string
   avatar?: string | null
   /** 1~5 星 */
   rating: number
   content: string
-  /** 最多 3 张 */
+  /** 最多 3 张（后端 review_image 表） */
   images: ReviewImage[]
   likes: number
   /** 本地点赞态（演示级：不入库） */
   liked?: boolean
+  /** 商家回复（后端有回复才返回） */
+  reply?: ReviewReply | null
   /** ISO 时间字符串 */
   createdAt: string
 }
 
-/** 综合评分与标签云 */
+/** 综合评分与标签云（无评价店 avg_rating 键消失 → optional） */
 export interface ShopReviewSummary {
-  avgRating: number
+  avgRating?: number | null
   total: number
   tags: Array<{ text: string; count: number }>
 }
@@ -38,6 +47,8 @@ export interface ShopReviewSummary {
 export interface ShopReviewsResult {
   summary: ShopReviewSummary
   reviews: ShopReview[]
+  /** 分页游标（后端 null = 没有更多） */
+  nextCursor?: string | null
 }
 
 /** 提交评价入参 */
@@ -46,9 +57,12 @@ export interface CreateReviewInput {
   shopId: number
   /** 1~5 星 */
   rating: number
+  /** ≤500 字 */
   content: string
-  /** 图片（演示级为本地 base64 预览，后端化后为上传 URL） */
+  /** 图片 URL（后端 review_image.url 落库） */
   images: string[]
+  /** 匿名评价（默认 false） */
+  anonymous?: boolean
 }
 
 export interface CreateReviewResult {

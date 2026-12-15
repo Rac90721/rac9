@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import dayjs from 'dayjs'
-import { formatCents, formatTime, maskPhone, parseTime, relativeTime } from '@/utils/format'
+import { formatCents, formatDateTime, formatTime, maskPhone, parseTime, relativeTime } from '@/utils/format'
 
 describe('formatCents：分转元', () => {
   it('常规金额', () => {
@@ -93,5 +93,21 @@ describe('maskPhone：手机号脱敏', () => {
   it('非法输入原样返回', () => {
     expect(maskPhone('12345')).toBe('12345')
     expect(maskPhone('')).toBe('')
+  })
+})
+
+describe('formatDateTime：绝对下单时间（批次 3）', () => {
+  it('本年内：MM-DD HH:mm', () => {
+    expect(formatDateTime('2026-12-15T09:30:00')).toBe('12-15 09:30')
+  })
+
+  it('跨年自动含年份', () => {
+    expect(formatDateTime('2025-11-02T08:05:00')).toBe('2025-11-02 08:05')
+  })
+
+  it('非法输入返回 --', () => {
+    expect(formatDateTime('')).toBe('--')
+    expect(formatDateTime(null)).toBe('--')
+    expect(formatDateTime('not-a-date')).toBe('--')
   })
 })

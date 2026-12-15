@@ -34,6 +34,11 @@ export default defineConfig({
         changeOrigin: true,
         ws: true, // WebSocket /api/v1/ws/events 一并代理
       },
+      // 后端本地种子图（V6：/uploads/** → file:./data/uploads/，免鉴权）
+      '/uploads': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+      },
     },
   },
   test: {

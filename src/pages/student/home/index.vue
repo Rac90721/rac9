@@ -18,10 +18,10 @@
     <!-- 搜索入口（批次 2-1：只读模式，点击跳独立搜索页） -->
     <SearchBar readonly @click="goSearch" />
 
-    <!-- 金刚区 + 限时秒杀 + Banner -->
+    <!-- 金刚区 + 限时秒杀 + Banner（批次 4：Banner 接真实 GET /cms/home，失败回退静态；金刚区保留本地 SVG 图标集） -->
     <CategoryIcons :categories="HOME_CATEGORIES" />
     <FlashSaleBar :items="FLASH_SALE_ITEMS" />
-    <HomeBanner :banners="HOME_BANNERS" />
+    <HomeBanner :banners="banners" />
 
     <!-- 分类 tab + 排序 -->
     <div class="home__filters">
@@ -107,6 +107,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRequest } from '@/api/useRequest'
 import { getDeliveryPoints, getShopList } from '@/api/browse'
+import { getCmsHome } from '@/api/cms'
 import { useHomeStore } from '@/store/home'
 import { productCategoryTextOf } from '@/constants/enums'
 import { distanceMeters, formatDistance } from '@/utils/geo'
@@ -125,6 +126,7 @@ import {
 } from '@/components'
 import { FLASH_SALE_ITEMS, GUESS_LIKE_ITEMS, HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
 import { buildShopPromotions } from '@/utils/promotion'
+import { homeBannersOf } from '@/utils/cms'
 import type { CategoryTabItem } from '@/components/business/CategoryTabs.vue'
 import type { Shop } from '@/types/browse'
 
@@ -133,6 +135,10 @@ const homeStore = useHomeStore()
 
 // ---------- 交付点 ----------
 const { data: points } = useRequest(getDeliveryPoints)
+
+// ---------- Banner（批次 4：GET /cms/home 匿名可访问；失败/空回退静态配置） ----------
+const { data: cmsData } = useRequest(getCmsHome, { defaultParams: [{ silent: true }] })
+const banners = computed(() => homeBannersOf(cmsData.value, HOME_BANNERS))
 const pointSheetShow = ref(false)
 
 const pointLabel = computed(() => {

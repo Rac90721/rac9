@@ -125,6 +125,9 @@
         <van-cell :value="detail.order.cancelReason" />
       </van-cell-group>
 
+      <!-- 为你推荐（批次 4：GET /users/me/recommendations?scene=order_page；空/失败整块隐藏） -->
+      <RecommendRail v-if="recommendItems.length > 0" :items="recommendItems" />
+
       <!-- 联系商家悬浮入口（IM 客服，扩展模块） -->
       <ContactFloatButton v-if="detail" :order-id="detail.order.id" />
 
@@ -189,7 +192,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
@@ -206,7 +209,15 @@ import {
   timelineActorTextOf,
 } from '@/constants/enums'
 import { formatCents, formatTime } from '@/utils/format'
-import { BottomBar, ContactFloatButton, LoadingSkeleton, Money, OrderStatusTag } from '@/components'
+import { getRecommendations } from '@/api/recommend'
+import {
+  BottomBar,
+  ContactFloatButton,
+  LoadingSkeleton,
+  Money,
+  OrderStatusTag,
+  RecommendRail,
+} from '@/components'
 import type { TimelineEvent } from '@/types/order'
 
 const route = useRoute()
@@ -227,6 +238,14 @@ const canCancel = computed(() => detail.value !== undefined && canCancelOrder(de
 const isFinished = computed(() => detail.value !== undefined && isOrderFinished(detail.value.order.status))
 const isDelivering = computed(() => detail.value?.order.status === 'DELIVERING')
 const isDelivered = computed(() => detail.value?.order.status === 'DELIVERED')
+
+// ---------- 为你推荐（批次 4：V5 个性化推荐；空/失败整块隐藏，静默不打扰） ----------
+const { data: recommendData, run: recommendRun } = useRequest(getRecommendations, { manual: true })
+const recommendItems = computed(() => recommendData.value ?? [])
+
+onMounted(() => {
+  void recommendRun(undefined, { silent: true })
+})
 
 /** 收货码：任务存在且未终态时展示（数据字典：核销即置 null，终态键消失） */
 const showRecvCode = computed(() => {

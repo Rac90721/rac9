@@ -3,7 +3,7 @@ import { useRequest } from '@/api/useRequest'
 import { getOrderDetail } from '@/api/order'
 import { getOrderTracking } from '@/api/tracking'
 import { usePolling } from '@/hooks/usePolling'
-import { FulfillType, isOrderFinished } from '@/constants/enums'
+import { FulfillType, fulfillTypeOf, isOrderFinished } from '@/constants/enums'
 import { distanceMeters, formatDistance, parseGeoString } from '@/utils/geo'
 import type { OrderDetail } from '@/types/order'
 import type { LocationPoint, TrackingSnapshot } from '@/types/tracking'
@@ -37,8 +37,7 @@ function eventTimeOf(detail: OrderDetail, action: string): string | undefined {
  *   弱网/500 静默重试——api 层 silent 不弹 Toast，useRequest 失败不抛错，
  *   仅写入 error 状态（页面保留上次数据），下次 tick 自动再试。
  * - 终态自动停轮询（enabled 计算）。
- * - takeType：后端订单暂无此字段 → 恒 DELIVERY；自取派生逻辑已备好，
- *   TODO: 等待后端补充 takeType 字段后接入（取后端值并启用 pickup 分支）。
+ * - takeType（批次 3）：后端 V4.1 起订单详情含 take_type 快照；缺省/非法值回落 DELIVERY。
  */
 export function useDeliveryTrack(orderId: number | Ref<number>) {
   const id = computed(() => (typeof orderId === 'number' ? orderId : orderId.value))
@@ -66,8 +65,7 @@ export function useDeliveryTrack(orderId: number | Ref<number>) {
   })
 
   // ---------- 模式 ----------
-  // TODO: 等待后端补充 takeType 字段后接入：takeType = detail.order.takeType ?? FulfillType.DELIVERY
-  const takeType = computed<FulfillType>(() => FulfillType.DELIVERY)
+  const takeType = computed<FulfillType>(() => fulfillTypeOf(detail.value?.order.takeType))
   const isDelivery = computed(() => takeType.value === FulfillType.DELIVERY)
 
   // ---------- 核心状态文案 ----------
@@ -81,7 +79,11 @@ export function useDeliveryTrack(orderId: number | Ref<number>) {
     CANCELLED: '订单已取消',
     TERMINATED: '订单已终止',
   }
-  const statusText = computed(() => STATUS_TEXT[orderStatus.value] ?? orderStatus.value)
+  const statusText = computed(() => {
+    // 自取单：备好即取餐（无骑手环节）
+    if (!isDelivery.value && orderStatus.value === 'READY_FOR_PICKUP') return '备餐完成，请取餐'
+    return STATUS_TEXT[orderStatus.value] ?? orderStatus.value
+  })
 
   /** 顶部「预计送达」：promise_window（如 11:00-11:30）；非进行中不展示 */
   const promiseWindow = computed(() => {
@@ -124,8 +126,7 @@ export function useDeliveryTrack(orderId: number | Ref<number>) {
     ]
   })
 
-  // ---------- 自取时间轴（预留：订单状态驱动备餐进度） ----------
-  // TODO: 等待后端补充 takeType 字段后接入（SELF_PICKUP 分支）
+  // ---------- 自取时间轴（批次 3 已启用：订单状态驱动备餐进度） ----------
   const pickupNodes = computed<DeliveryTrackNode[]>(() => {
     const status = orderStatus.value
     const active = status !== 'PENDING_PAYMENT' && status !== 'CANCELLED' && status !== 'TERMINATED'

@@ -83,16 +83,28 @@
     <div class="user-page__logout">
       <van-button plain round block type="danger" @click="onLogout">退出登录</van-button>
     </div>
+
+    <!-- 客服通道弹层（批次 4：GET /support 真实数据；失败降级空态可取消） -->
+    <van-action-sheet
+      v-model:show="contactSheetShow"
+      :actions="supportActions"
+      :loading="supportLoading"
+      cancel-text="取消"
+      description="客服通道"
+      @select="onSupportSelect"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { useUserStore } from '@/store/user'
 import { useCartStore } from '@/store/cart'
 import { useMembershipStore } from '@/store/membership'
+import { useRequest } from '@/api/useRequest'
+import { getSupportInfo } from '@/api/support'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -131,8 +143,43 @@ function goOrders(): void {
   void router.push('/student/orders')
 }
 
-function onContact(): void {
-  showToast('客服功能建设中，如有问题请申请售后')
+// ---------- 客服（批次 4：GET /support 匿名可访问；失败降级提示） ----------
+const contactSheetShow = ref(false)
+const { data: supportData, loading: supportLoading, run: loadSupport } = useRequest(getSupportInfo, { manual: true })
+
+const supportActions = computed(() => {
+  const info = supportData.value
+  if (!info) return []
+  const actions: Array<{ name: string; value: string; type: string }> = []
+  if (info.phone) actions.push({ name: `客服电话 ${info.phone}`, value: info.phone, type: 'PHONE' })
+  for (const channel of info.channels ?? []) {
+    actions.push({ name: `${channelLabel(channel.type)}：${channel.value}`, value: channel.value, type: channel.type })
+  }
+  return actions
+})
+
+/** 渠道类型中文文案（未知类型原样展示） */
+function channelLabel(type: string): string {
+  const map: Record<string, string> = { PHONE: '电话', QQ: 'QQ', WECHAT: '微信', EMAIL: '邮箱' }
+  return map[type] ?? type
+}
+
+async function onContact(): Promise<void> {
+  contactSheetShow.value = true
+  if (!supportData.value) {
+    await loadSupport(undefined, { silent: true })
+  }
+}
+
+function onSupportSelect(action: { name: string; value: string; type: string }): void {
+  contactSheetShow.value = false
+  if (action.type === 'PHONE') {
+    window.location.href = `tel:${action.value}`
+    return
+  }
+  void navigator.clipboard?.writeText(action.value).then(() => {
+    showToast('已复制到剪贴板')
+  })
 }
 
 async function onLogout(): Promise<void> {

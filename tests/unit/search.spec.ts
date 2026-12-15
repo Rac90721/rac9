@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addSearchHistory, splitKeyword } from '@/utils/search'
+import { addSearchHistory, hotWordsOf, splitKeyword } from '@/utils/search'
 
 describe('splitKeyword：关键词高亮分割', () => {
   it('命中一次：前中后三段', () => {
@@ -61,5 +61,23 @@ describe('addSearchHistory：历史管理纯函数', () => {
     const list = ['奶茶']
     addSearchHistory(list, '黄焖鸡')
     expect(list).toEqual(['奶茶'])
+  })
+})
+
+describe('hotWordsOf：热词降级选择', () => {
+  const fallback = [{ keyword: '奶茶', score: 98 }]
+
+  it('后端有词时用后端数据', () => {
+    const backend = { keywords: [{ keyword: '黄焖鸡', score: 120 }] }
+    expect(hotWordsOf(backend, fallback)).toEqual(backend.keywords)
+  })
+
+  it('后端返回空数组时回退本地常量', () => {
+    expect(hotWordsOf({ keywords: [] }, fallback)).toEqual(fallback)
+  })
+
+  it('接口失败（null/undefined）时回退本地常量', () => {
+    expect(hotWordsOf(null, fallback)).toEqual(fallback)
+    expect(hotWordsOf(undefined, fallback)).toEqual(fallback)
   })
 })

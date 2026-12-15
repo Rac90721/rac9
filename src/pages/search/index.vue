@@ -42,14 +42,14 @@
         </div>
         <div class="search-page__tags">
           <span
-            v-for="(hot, index) in HOT_KEYWORDS"
-            :key="hot.id"
+            v-for="(hot, index) in hotWords"
+            :key="hot.keyword"
             class="search-page__tag"
             :class="{ 'search-page__tag--hot': index < 3 }"
             role="button"
-            @click="onPickWord(hot.text)"
+            @click="onPickWord(hot.keyword)"
           >
-            {{ hot.text }}
+            {{ hot.keyword }}
           </span>
         </div>
       </div>
@@ -65,6 +65,9 @@
       <!-- 商家 Tab：后端 keyword 模糊搜索 -->
       <template v-if="activeTab === 0">
         <LoadingSkeleton v-if="shopLoading" type="card" />
+        <van-empty v-else-if="shopError !== null" image="network" description="网络异常，请检查网络连接">
+          <van-button size="small" type="primary" round @click="retrySearch">重新加载</van-button>
+        </van-empty>
         <EmptyState
           v-else-if="shopResults.length === 0"
           icon="search"
@@ -90,9 +93,12 @@
         </div>
       </template>
 
-      <!-- 商品 Tab：本地内存索引搜索 -->
+      <!-- 商品 Tab：后端 /search/products（批次 1：替代本地全量菜单索引） -->
       <template v-else>
         <LoadingSkeleton v-if="productLoading" type="list" :rows="5" />
+        <van-empty v-else-if="productError !== null" image="network" description="网络异常，请检查网络连接">
+          <van-button size="small" type="primary" round @click="retrySearch">重新加载</van-button>
+        </van-empty>
         <EmptyState
           v-else-if="productResults.length === 0"
           icon="search"
@@ -107,11 +113,15 @@
             @click="goShop(item.shopId)"
           >
             <div class="search-page__product-img">
-              <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
-                <rect width="80" height="80" rx="8" fill="var(--app-color-primary-soft)" />
-                <circle cx="40" cy="40" r="16" fill="var(--app-color-primary)" opacity="0.18" />
-                <circle cx="40" cy="40" r="6" fill="var(--app-color-primary)" opacity="0.45" />
-              </svg>
+              <AppImage :src="item.imageUrl ?? undefined" :alt="item.productName">
+                <template #fallback>
+                  <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="80" height="80" rx="8" fill="var(--app-color-primary-soft)" />
+                    <circle cx="40" cy="40" r="16" fill="var(--app-color-primary)" opacity="0.18" />
+                    <circle cx="40" cy="40" r="6" fill="var(--app-color-primary)" opacity="0.45" />
+                  </svg>
+                </template>
+              </AppImage>
             </div>
             <div class="search-page__product-info">
               <div class="search-page__product-name app-ellipsis">
@@ -135,15 +145,26 @@ import { useRoute, useRouter } from 'vue-router'
 import { useDebounceFn } from '@vueuse/core'
 import { showConfirmDialog, showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
-import { getShopList, getShopMenu } from '@/api/browse'
+import { getShopList } from '@/api/browse'
+import { getHotWords, searchProducts } from '@/api/search'
 import { HOT_KEYWORDS } from '@/constants/search-config'
 import {
   addSearchHistory,
   clearSearchHistory,
+  hotWordsOf,
   readSearchHistory,
   writeSearchHistory,
 } from '@/utils/search'
-import { EmptyState, HighlightText, LoadingSkeleton, Money, ShopCard } from '@/components'
+import { resolveImageUrl } from '@/utils/image'
+import {
+  AppImage,
+  EmptyState,
+  HighlightText,
+  LoadingSkeleton,
+  Money,
+  ShopCard,
+} from '@/components'
+import type { RequestOptions } from '@/types/api'
 import type { ProductSearchItem } from '@/types/search'
 import type { Shop } from '@/types/browse'
 
@@ -166,13 +187,12 @@ async function onSearchSubmit(): Promise<void> {
   await commitSearch(word)
 }
 
-/** 记录历史 + 触发结果查询 */
+/** 记录历史 + 触发结果查询（商家 + 商品双端） */
 async function commitSearch(word: string): Promise<void> {
   submittedWord.value = word
   history.value = addSearchHistory(history.value, word)
   writeSearchHistory(history.value)
-  await shopSearchRun()
-  await ensureProductIndex()
+  await Promise.all([shopSearchRun({ keyword: word }), runProductSearch(word)])
 }
 
 function onClearHistory(): void {
@@ -191,73 +211,73 @@ function onClearHistory(): void {
     })
 }
 
+// ---------- 热词（批次 1：GET /search/hot；失败/空回退本地常量） ----------
+const { data: hotData } = useRequest(
+  (options?: RequestOptions) => getHotWords(options),
+  { defaultParams: [{ silent: true }] },
+)
+
+const hotWords = computed(() => hotWordsOf(hotData.value, HOT_KEYWORDS))
+
 // ---------- 商家搜索（后端 keyword；防抖 500ms） ----------
 const activeTab = ref(0)
 
 const {
   data: shopResultsData,
   loading: shopLoading,
+  error: shopError,
   run: shopSearchRun,
 } = useRequest(getShopList, { manual: true })
 
 const shopResults = computed<Shop[]>(() => shopResultsData.value ?? [])
 
-const debouncedShopSearch = useDebounceFn(async (word: string) => {
-  submittedWord.value = word
-  await shopSearchRun({ keyword: word }, { silent: true })
-}, 500)
+// ---------- 商品搜索（批次 1：GET /search/products，替代本地全量菜单索引） ----------
+const {
+  data: productData,
+  loading: productLoading,
+  error: productError,
+  run: productSearchRun,
+} = useRequest(searchProducts, { manual: true })
 
-// 输入防抖：500ms 后自动搜索（避免逐字请求）
-watch(keyword, (value) => {
-  const word = value.trim()
-  if (!word) return
-  void debouncedShopSearch(word)
-})
+/** 结果对应的关键词（响应与当前提交词一致才展示，避免旧响应串台） */
+const productResultWord = ref('')
+let productSearchSeq = 0
 
-// ---------- 商品搜索（本地内存索引：全量菜单预拉，试点规模可行） ----------
-const productIndex = ref<ProductSearchItem[]>([])
-const productLoading = ref(false)
-
-async function ensureProductIndex(): Promise<void> {
-  if (productIndex.value.length > 0) return
-  productLoading.value = true
-  try {
-    const shops = await getShopList(undefined, { silent: true })
-    const items: ProductSearchItem[] = []
-    for (const shop of shops) {
-      const menu = await getShopMenu(shop.id, { silent: true })
-      for (const sku of menu.skus) {
-        const product = menu.products.find((p) => p.id === sku.productId)
-        if (!product || sku.status === 'OFF' || sku.sellable === 0) continue
-        items.push({
-          skuId: sku.id,
-          skuName: sku.name,
-          productId: product.id,
-          productName: product.name,
-          priceCents: sku.priceCents,
-          shopId: shop.id,
-          shopName: shop.name,
-          sellable: sku.sellable,
-          status: sku.status,
-        })
-      }
-    }
-    productIndex.value = items
-  } catch {
-    // 静默失败：索引为空，商品 Tab 显示空态
-  } finally {
-    productLoading.value = false
-  }
+async function runProductSearch(word: string): Promise<void> {
+  const seq = ++productSearchSeq
+  productResultWord.value = ''
+  const data = await productSearchRun(word, { silent: true })
+  if (seq === productSearchSeq && data) productResultWord.value = word
 }
 
 const productResults = computed<ProductSearchItem[]>(() => {
-  const word = submittedWord.value.trim().toLowerCase()
-  if (!word) return []
-  return productIndex.value.filter(
-    (item) =>
-      item.productName.toLowerCase().includes(word) ||
-      item.skuName.toLowerCase().includes(word),
-  )
+  const word = submittedWord.value.trim()
+  if (!word || productResultWord.value !== word) return []
+  return (productData.value?.items ?? []).map((item) => ({
+    ...item,
+    imageUrl: resolveImageUrl(item.imageUrl),
+  }))
+})
+
+/** 失败重试：按当前已提交词重新查询双端 */
+function retrySearch(): void {
+  const word = submittedWord.value.trim() || keyword.value.trim()
+  if (word) void commitSearch(word)
+}
+
+// 输入防抖：500ms 后自动搜索（避免逐字请求）
+const debouncedSearch = useDebounceFn(async (word: string) => {
+  submittedWord.value = word
+  await Promise.all([
+    shopSearchRun({ keyword: word }, { silent: true }),
+    runProductSearch(word),
+  ])
+}, 500)
+
+watch(keyword, (value) => {
+  const word = value.trim()
+  if (!word) return
+  void debouncedSearch(word)
 })
 
 // ---------- 导航 ----------

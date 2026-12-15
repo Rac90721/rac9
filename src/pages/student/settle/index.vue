@@ -198,6 +198,7 @@ import { useHomeStore } from '@/store/home'
 import { useMembershipStore } from '@/store/membership'
 import { errorMessage } from '@/utils/error'
 import { calcTotalWithMemberFee, recommendAddOns } from '@/utils/pricing'
+import { ownedCouponsOf } from '@/utils/coupon'
 import { formatCents } from '@/utils/format'
 import {
   AddonShelf,
@@ -321,10 +322,8 @@ const couponSheetShow = ref(false)
 const selectedCoupon = ref<Coupon | null>(null)
 const { data: couponsData, run: loadCoupons } = useRequest(getCoupons, { manual: true })
 
-/** 已领取未使用券（含不可用，弹层置灰展示） */
-const ownedCoupons = computed<Coupon[]>(() =>
-  (couponsData.value?.coupons ?? []).filter((c) => c.status === 'OWNED'),
-)
+/** 已领取未使用券（含不可用，弹层置灰展示；批次 2：后端四态语义，仅 OWNED 可抵扣） */
+const ownedCoupons = computed<Coupon[]>(() => ownedCouponsOf(couponsData.value?.coupons ?? []))
 
 // ---------- 会员（批次 B-4：免配送费，演示级） ----------
 const membership = useMembershipStore()
@@ -433,6 +432,7 @@ async function onSubmit(): Promise<void> {
     remark: remark.value.trim() || undefined,
     utensils: cutlery.value,
     couponId: selectedCoupon.value?.id,
+    takeType: homeStore.fulfillType,
   })
   if (!order && submitError.value) {
     showToast(errorMessage(submitError.value))

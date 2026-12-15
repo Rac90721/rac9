@@ -1,10 +1,21 @@
 /**
- * 搜索纯函数（关键词高亮分割 / 搜索历史管理），全部可单测。
+ * 搜索纯函数（关键词高亮分割 / 搜索历史管理 / 热词降级），全部可单测。
  */
-import type { TextPart } from '@/types/search'
+import type { HotKeyword, TextPart } from '@/types/search'
 
 const HISTORY_KEY = 'campus_delivery_search_history'
 const HISTORY_MAX = 10
+
+/**
+ * 热词降级选择（批次 1）：后端 /search/hot 成功且有词时用后端数据；
+ * 接口失败（data 为 null）/ 返回空数组时回退本地常量，保证搜索页热词区永不空白。
+ */
+export function hotWordsOf(
+  data: { keywords: HotKeyword[] } | null | undefined,
+  fallback: HotKeyword[],
+): HotKeyword[] {
+  return data && data.keywords.length > 0 ? data.keywords : fallback
+}
 
 /**
  * 关键词高亮分割：大小写不敏感地切分文本，命中片段标 highlight。

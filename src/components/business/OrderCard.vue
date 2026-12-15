@@ -6,16 +6,17 @@
       <OrderStatusTag :status="order.status" />
     </div>
 
-    <!-- 中行：配送时段 + 订单号（列表无商品行，缩略待后端补字段） -->
+    <!-- 中行：配送时段 + 完整订单号（批次 3：V6 口径，单号全显） -->
     <div class="order-card__meta">
       <span>{{ order.bizDate }} {{ order.timeWindow }}</span>
       <span class="order-card__meta-divider">·</span>
-      <span class="order-card__order-no">单号 {{ order.orderNo.slice(-6) }}</span>
+      <span class="order-card__order-no">单号 {{ order.orderNo }}</span>
     </div>
 
-    <!-- 底行：下单时间 + 金额 + 操作按钮（随状态变化） -->
+    <!-- 底行：绝对+相对下单时间 + 金额 + 操作按钮（随状态变化） -->
     <div class="order-card__foot">
-      <span class="order-card__time">{{ relativeTime(order.createdAt) }}</span>
+      <span class="order-card__time">{{ formatDateTime(order.createdAt) }}</span>
+      <span class="order-card__relative">{{ relativeTime(order.createdAt) }}</span>
       <Money :cents="order.totalCents" size="lg" color="price" />
       <div v-if="actions.length > 0" class="order-card__actions">
         <van-button
@@ -39,7 +40,7 @@ import { computed } from 'vue'
 import Money from '@/components/common/Money.vue'
 import OrderStatusTag from '@/components/common/OrderStatusTag.vue'
 import { orderActionsOf, type OrderAction } from '@/constants/enums'
-import { relativeTime } from '@/utils/format'
+import { formatDateTime, relativeTime } from '@/utils/format'
 import type { OrderListItem } from '@/types/order'
 
 interface Props {
@@ -110,6 +111,12 @@ function onAction(action: OrderAction): void {
   &__time {
     flex: 1;
     color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+
+  &__relative {
+    margin-right: var(--app-space-2);
+    color: var(--app-color-text-4);
     font-size: var(--app-font-xs);
   }
 

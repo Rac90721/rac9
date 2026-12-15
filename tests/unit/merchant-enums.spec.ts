@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { merchantActionsOf } from '@/constants/enums'
+import { fulfillTypeOf, merchantActionsOf } from '@/constants/enums'
 
 describe('merchantActionsOf：商家端状态机（订单状态 → 可执行动作）', () => {
   it('待接单：可接单 + 拒单（拒单需原因）', () => {
@@ -22,5 +22,19 @@ describe('merchantActionsOf：商家端状态机（订单状态 → 可执行动
 
   it('未知状态：空数组（后端新增状态不炸 UI）', () => {
     expect(merchantActionsOf('UNKNOWN_STATUS')).toEqual([])
+  })
+})
+
+describe('fulfillTypeOf：履约方式归一（批次 3）', () => {
+  it('SELF_PICKUP 识别自取', () => {
+    expect(fulfillTypeOf('SELF_PICKUP')).toBe('SELF_PICKUP')
+  })
+
+  it('DELIVERY / 缺省 / 非法值均回落配送', () => {
+    expect(fulfillTypeOf('DELIVERY')).toBe('DELIVERY')
+    expect(fulfillTypeOf(undefined)).toBe('DELIVERY')
+    expect(fulfillTypeOf(null)).toBe('DELIVERY')
+    expect(fulfillTypeOf('')).toBe('DELIVERY')
+    expect(fulfillTypeOf('UNKNOWN')).toBe('DELIVERY')
   })
 })

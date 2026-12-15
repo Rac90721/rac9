@@ -136,6 +136,8 @@ async function onClaim(coupon: Coupon): Promise<void> {
     await claimCoupon(coupon.id)
     showToast('领取成功，已放入「我的优惠券」')
     await loadCoupons()
+  } catch {
+    // 错误已由 request 层 Toast（如「券已抢光」）
   } finally {
     claimingId.value = null
   }

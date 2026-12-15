@@ -1,5 +1,8 @@
 node_modules
 dist-ssr
+# 真实联调构建产物（pnpm build:real 输出，本地联调用，不入库不上传）
+# 云端静态演示永远发布 dist/（pnpm build，mock 版，无后端可跑）
+dist-real
 # 环境变量本地覆盖文件（Vite：.env.local / .env.development.local 等，含本地敏感配置）
 *.local
 # 注：dist 需提交入库——Gitee Pages 部署 dist 目录（无自动构建，构建产物必须随仓库推送）

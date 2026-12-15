@@ -79,6 +79,8 @@ export function createOrder(
       remark: params.remark,
       utensils: params.utensils,
       couponId: params.couponId,
+      // 批次 3：履约方式（V4.1 契约，后端缺省 DELIVERY；自取单落 take_type=SELF_PICKUP）
+      takeType: params.takeType ?? 'DELIVERY',
     },
     { ...config, headers: { 'Idempotency-Key': idempotencyKey } },
   )

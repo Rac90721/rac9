@@ -4,6 +4,11 @@
 
 import type { Coupon } from '@/types/coupon'
 
+/** 结算可选券（批次 2：后端四态语义中仅 OWNED 可参与建单抵扣） */
+export function ownedCouponsOf(coupons: Coupon[]): Coupon[] {
+  return coupons.filter((c) => c.status === 'OWNED')
+}
+
 /** 券是否满足使用门槛（按商品小计判定，不含打包/配送费） */
 export function isCouponApplicable(
   coupon: Pick<Coupon, 'amountCents' | 'minOrderCents'>,

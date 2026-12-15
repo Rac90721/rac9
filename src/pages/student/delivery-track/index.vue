@@ -21,7 +21,7 @@
         </div>
       </div>
 
-      <!-- ============ 配送模式（当前恒走此分支） ============ -->
+      <!-- ============ 配送模式 ============ -->
       <template v-if="isDelivery">
         <!-- 地图（批次 B-3：AmapRoute 统一入口——无 Key 静默降级 SVG，有 Key 切真地图） -->
         <div class="track-page__section">
@@ -89,14 +89,13 @@
         </div>
       </template>
 
-      <!-- ============ 自取模式（UI 骨架预留，后端无 takeType 数据当前不可达） ============ -->
+      <!-- ============ 自取模式（批次 3 已启用：takeType=SELF_PICKUP） ============ -->
       <template v-else>
-        <!-- TODO: 等待后端补充 takeType 字段后接入 -->
         <div class="track-page__section">
           <div class="track-page__pickup-code-card">
-            <div class="track-page__pickup-code-label">取餐码</div>
-            <div class="track-page__pickup-code">------</div>
-            <div class="track-page__pickup-code-hint">凭取餐码到档口取餐（后端未开放）</div>
+            <div class="track-page__pickup-code-label">取餐方式</div>
+            <div class="track-page__pickup-code">到店自取</div>
+            <div class="track-page__pickup-code-hint">备餐完成后请到档口报手机尾号取餐</div>
           </div>
         </div>
         <div class="track-page__section">

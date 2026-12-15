@@ -56,6 +56,13 @@ export function formatDate(value: string | number | Date | Dayjs | null | undefi
   return formatTime(value, 'YYYY-MM-DD')
 }
 
+/** 绝对下单时间（批次 3：订单卡补全，MM-DD HH:mm；跨年自动含年份） */
+export function formatDateTime(value: string | number | Date | Dayjs | null | undefined): string {
+  const d = parseTime(value)
+  if (!d) return '--'
+  return d.format(d.year() === dayjs().year() ? 'MM-DD HH:mm' : 'YYYY-MM-DD HH:mm')
+}
+
 /**
  * 相对时间：刚刚 / n分钟前 / n小时前 / 昨天 HH:mm / n天前 / 超过 7 天显示日期。
  * 未来时间返回 '刚刚' 兜底。

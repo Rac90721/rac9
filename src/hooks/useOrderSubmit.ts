@@ -58,7 +58,13 @@ export function useOrderSubmit(options: UseOrderSubmitOptions = {}) {
    */
   async function submit(
     params: QuoteRequest,
-    extra?: { remark?: string; utensils?: number; couponId?: number },
+    extra?: {
+      remark?: string
+      utensils?: number
+      couponId?: number
+      /** 履约方式（批次 3：V4.1 契约，落库 take_type 透传；缺省 DELIVERY） */
+      takeType?: 'DELIVERY' | 'SELF_PICKUP'
+    },
   ): Promise<CreateOrderResult | undefined> {
     // 防重复提交
     if (submitting.value) return undefined
@@ -84,6 +90,7 @@ export function useOrderSubmit(options: UseOrderSubmitOptions = {}) {
           remark: extra?.remark,
           utensils: extra?.utensils,
           couponId: extra?.couponId,
+          takeType: extra?.takeType,
         },
         { idempotencyKey: key, silent: true }, // 建单失败由页面按 submitError 展示
       )

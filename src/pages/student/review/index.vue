@@ -107,7 +107,6 @@ async function onSubmit(): Promise<void> {
 
   submitting.value = true
   try {
-    // mock API：延时 1s 模拟提交
     await createReview({
       orderId: orderId.value,
       shopId: detail.value.order.shopId,
@@ -117,6 +116,8 @@ async function onSubmit(): Promise<void> {
     })
     showToast('评价成功')
     void router.back()
+  } catch {
+    // 错误已由 request 层 Toast（如「该订单已评价过」「仅已送达订单可评价」）
   } finally {
     submitting.value = false
   }

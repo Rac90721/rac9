@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calcTotalWithCoupon, isCouponApplicable, promotionTagOf } from '@/utils/coupon'
+import { calcTotalWithCoupon, isCouponApplicable, ownedCouponsOf, promotionTagOf } from '@/utils/coupon'
 
 describe('isCouponApplicable：门槛判定', () => {
   const coupon = { amountCents: 500, minOrderCents: 2000 }
@@ -81,5 +81,24 @@ describe('promotionTagOf：满减标签推导', () => {
 
   it('低起送额无标签', () => {
     expect(promotionTagOf(500)).toBeNull()
+  })
+})
+
+describe('ownedCouponsOf：后端四态语义筛选', () => {
+  const base = { name: '测试券', amountCents: 300, minOrderCents: 1000, expireDate: '2026-12-31', shopId: null }
+
+  it('仅 OWNED 券可参与结算抵扣', () => {
+    const coupons = [
+      { ...base, id: 1, status: 'AVAILABLE' },
+      { ...base, id: 2, status: 'OWNED' },
+      { ...base, id: 3, status: 'USED' },
+      { ...base, id: 4, status: 'EXPIRED' },
+    ] as const
+    const result = ownedCouponsOf(coupons as never)
+    expect(result.map((c) => c.id)).toEqual([2])
+  })
+
+  it('空列表返回空数组', () => {
+    expect(ownedCouponsOf([])).toEqual([])
   })
 })
