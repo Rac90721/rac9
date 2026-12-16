@@ -1,19 +1,25 @@
 <template>
   <div class="user-page">
-    <!-- 顶部渐变用户卡 -->
-    <div class="user-page__profile-card">
+    <!-- 顶部渐变用户卡（v4.1 P1：资料头像/昵称/签名/背景，点击进编辑页） -->
+    <div
+      class="user-page__profile-card"
+      :style="{ background: profileBackground }"
+      role="button"
+      @click="goProfileEdit"
+    >
       <div class="user-page__profile-glow" />
       <div class="user-page__avatar">
-        <van-icon name="manager-o" size="30" color="#fff" />
+        <UserAvatar :avatar="userStore.userInfo?.avatar" :nickname="nickname" :size="56" />
       </div>
       <div class="user-page__profile-info">
         <div class="user-page__nickname">{{ nickname }}</div>
+        <div v-if="bio" class="user-page__bio">{{ bio }}</div>
         <div class="user-page__profile-meta">
           <span class="user-page__level">LV.3 资深干饭人</span>
           <span class="user-page__student-no">学号 {{ studentNo }}</span>
         </div>
       </div>
-      <van-icon name="setting-o" size="20" color="rgba(255,255,255,0.9)" @click="onContact" />
+      <van-icon name="edit" size="18" color="rgba(255,255,255,0.9)" />
     </div>
 
     <!-- 8 宫格功能入口 -->
@@ -113,6 +119,8 @@ import { useMembershipStore } from '@/store/membership'
 import { useRequest } from '@/api/useRequest'
 import { getSupportInfo } from '@/api/support'
 import { useMessageStore } from '@/store/message'
+import UserAvatar from '@/components/common/UserAvatar.vue'
+import { PROFILE_BACKGROUNDS } from '@/constants/profile-assets'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -125,8 +133,17 @@ onMounted(() => {
 const cart = useCartStore()
 const membership = useMembershipStore()
 
-const nickname = computed(() => userStore.userInfo?.nickname ?? '同学')
+const nickname = computed(() => userStore.userInfo?.nickname || '同学')
 const studentNo = computed(() => userStore.userInfo?.studentNo ?? '--')
+const bio = computed(() => userStore.userInfo?.bio ?? '')
+const profileBackground = computed(() => {
+  const id = userStore.userInfo?.homeBackgroundId ?? 'bg-1'
+  return PROFILE_BACKGROUNDS[id] ?? PROFILE_BACKGROUNDS['bg-1']!
+})
+
+function goProfileEdit(): void {
+  void router.push('/student/user/profile-edit')
+}
 
 interface GridEntry {
   key: string
@@ -277,6 +294,16 @@ void membership.load()
     color: #fff;
     font-size: var(--app-font-xl);
     font-weight: var(--app-font-weight-bold);
+  }
+
+  &__bio {
+    max-width: 220px;
+    margin-top: 2px;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: var(--app-font-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__profile-meta {

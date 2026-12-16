@@ -48,6 +48,7 @@ declare module 'vue' {
     ShopSearchBar: typeof import('./components/business/ShopSearchBar.vue')['default']
     SigninCalendar: typeof import('./components/business/SigninCalendar.vue')['default']
     TimeSlotPicker: typeof import('./components/business/TimeSlotPicker.vue')['default']
+    UserAvatar: typeof import('./components/common/UserAvatar.vue')['default']
     VanActionSheet: typeof import('vant/es')['ActionSheet']
     VanBadge: typeof import('vant/es')['Badge']
     VanButton: typeof import('vant/es')['Button']

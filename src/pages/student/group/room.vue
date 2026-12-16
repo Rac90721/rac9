@@ -61,9 +61,9 @@
               v-for="(member, index) in room.members"
               :key="member.userId"
               class="group-room__avatar"
-              :style="{ background: avatarColorOf(member.userId), zIndex: 10 - index }"
+              :style="{ zIndex: 10 - index }"
             >
-              {{ member.nickname.slice(0, 1) }}
+              <UserAvatar :avatar="memberAvatarOf(member.userId)" :nickname="member.nickname" :size="30" />
             </span>
             <span v-if="room.members.length < GROUP_MEMBER_MAX" class="group-room__avatar group-room__avatar--empty">
               {{ GROUP_MEMBER_MAX - room.members.length }} 席
@@ -113,8 +113,8 @@
           <div class="group-room__line-info">
             <div class="group-room__line-name app-ellipsis">{{ line.skuName }}</div>
             <div class="group-room__line-owner">
-              <span class="group-room__line-avatar" :style="{ background: avatarColorOf(line.ownerUserId) }">
-                {{ line.ownerName.slice(0, 1) }}
+              <span class="group-room__line-avatar">
+                <UserAvatar :avatar="memberAvatarOf(line.ownerUserId)" :nickname="line.ownerName" :size="16" />
               </span>
               {{ line.ownerName }} 贡献
             </div>
@@ -186,15 +186,24 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { useGroupStore } from '@/store/group'
+import { useUserStore } from '@/store/user'
 import { canOperateLine as canOperateLineOf, groupStatusTextOf } from '@/utils/group'
 import { GROUP_MEMBER_MAX, type GroupCartLine } from '@/types/group'
 import AppImage from '@/components/common/AppImage.vue'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import Money from '@/components/common/Money.vue'
+import UserAvatar from '@/components/common/UserAvatar.vue'
 
 const route = useRoute()
 const router = useRouter()
 const group = useGroupStore()
+const userStore = useUserStore()
+
+/** 成员头像：本人读资料头像，其他成员暂无（Mock 首字彩圈兜底） */
+function memberAvatarOf(userId: number): string | null {
+  if (userStore.userInfo?.userId === userId) return userStore.userInfo.avatar ?? null
+  return null
+}
 
 const roomId = computed(() => String(route.params.roomId ?? ''))
 const joinError = ref<string | null>(null)
@@ -211,12 +220,6 @@ const JOIN_ERROR_TEXT: Record<string, string> = {
 }
 
 const joinErrorText = computed(() => (joinError.value ? JOIN_ERROR_TEXT[joinError.value] ?? '无法进入房间' : ''))
-
-function avatarColorOf(userId: number): string {
-  const palette = ['#ff6b35', '#3b82f6', '#07c160', '#f59e0b', '#8b5cf6', '#ec4899']
-  const index = ((Math.abs(userId) % palette.length) + palette.length) % palette.length
-  return palette[index] ?? palette[0]!
-}
 
 function canOperateLine(line: GroupCartLine): boolean {
   return canOperateLineOf(line, group.currentUserId, isLeader.value)

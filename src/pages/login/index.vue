@@ -235,8 +235,9 @@ async function onLogin(): Promise<void> {
         return
       }
       showToast('登录成功')
+      // v4.1 P1：redirect 仅采纳商家端路径，跨端（/student 等）回落工作台——防串端
       const redirect =
-        typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+        typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/admin')
           ? route.query.redirect
           : '/admin/orders'
       void router.replace(redirect)
@@ -270,8 +271,9 @@ async function onLogin(): Promise<void> {
         return
       }
       showToast('登录成功')
+      // v4.1 P1：redirect 仅采纳骑手端路径，跨端回落工作台——防串端
       const redirect =
-        typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+        typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/rider')
           ? route.query.redirect
           : '/rider'
       void router.replace(redirect)

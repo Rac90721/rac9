@@ -16,7 +16,9 @@
     <div v-else class="review-square__list">
       <div v-for="post in posts" :key="post.id" class="review-square__card">
         <div class="review-square__head">
-          <span class="review-square__avatar">{{ post.userName.slice(0, 1) }}</span>
+          <span class="review-square__avatar">
+            <UserAvatar :avatar="null" :nickname="post.userName" :size="32" />
+          </span>
           <div class="review-square__user">
             <span class="review-square__name">{{ post.userName }}</span>
             <span class="review-square__shop">{{ post.shopName }} · {{ relativeTime(post.createdAt) }}</span>
@@ -59,6 +61,7 @@ import { relativeTime } from '@/utils/format'
 import AppImage from '@/components/common/AppImage.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
+import UserAvatar from '@/components/common/UserAvatar.vue'
 
 const router = useRouter()
 

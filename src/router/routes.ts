@@ -146,6 +146,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '编辑地址' },
       },
       {
+        // v4.1 P1：编辑资料（昵称/头像/签名/主页背景）
+        path: 'user/profile-edit',
+        name: 'StudentProfileEdit',
+        component: () => import('@/pages/user/profile-edit/index.vue'),
+        meta: { title: '编辑资料' },
+      },
+      {
         path: 'user/coupons',
         name: 'StudentCoupons',
         component: () => import('@/pages/user/coupons/index.vue'),

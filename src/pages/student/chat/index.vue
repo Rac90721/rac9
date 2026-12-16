@@ -65,7 +65,7 @@
             v-if="item.message?.sender === 'user'"
             class="chat-page__bubble-avatar chat-page__bubble-avatar--user"
           >
-            我
+            <UserAvatar :avatar="userStore.userInfo?.avatar" :nickname="userStore.userInfo?.nickname || '我'" :size="28" />
           </div>
         </div>
       </template>
@@ -130,6 +130,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useRequest } from '@/api/useRequest'
 import { getOrderDetail } from '@/api/order'
 import { useChatStore } from '@/store/chat'
+import { useUserStore } from '@/store/user'
+import UserAvatar from '@/components/common/UserAvatar.vue'
 import { useShopStore } from '@/store/shop'
 import { formatTime } from '@/utils/format'
 import { QUICK_PHRASES, TIME_DIVIDER_GAP_MS } from '@/utils/chat'
@@ -139,6 +141,7 @@ import OrderStatusTag from '@/components/common/OrderStatusTag.vue'
 const route = useRoute()
 const router = useRouter()
 const chat = useChatStore()
+const userStore = useUserStore()
 const shopStore = useShopStore()
 
 const orderId = computed(() => Number(route.params.orderId))
