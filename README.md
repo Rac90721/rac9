@@ -11,8 +11,8 @@
 [![Pinia 2](https://img.shields.io/badge/Pinia-2.2-f7d13b?style=flat-square)](https://pinia.vuejs.org/)
 [![Vant 4](https://img.shields.io/badge/Vant-4.10-07c160?style=flat-square)](https://vant-ui.github.io/vant/)
 [![TailwindCSS 3](https://img.shields.io/badge/TailwindCSS-3.4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![Vitest](https://img.shields.io/badge/Vitest-223_tests-6e9f18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Playwright](https://img.shields.io/badge/Playwright-E2E_双用例（含双页拼单同步）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-253_tests-6e9f18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-E2E_3用例（核心链路%2B拼单双页%2B骑手全流程）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![TypeScript 0 any](https://img.shields.io/badge/TS-0_any-3178c6?style=flat-square)](https://www.typescriptlang.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-9-f69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io/)
 
@@ -52,6 +52,20 @@ B 端（商家 /admin，桌面两栏）：
     + 3 分钟接单倒计时 + 乐观锁接单/拒单/出餐 + 取餐码**）
     → 菜品管理（上下架/改价/调库存/新建商品 —— 与学生端实时联动）
     + **栏目管理**（sections CRUD + 挂商品）/ **时段维护**（配额与开关）/ **日对账单**（5 指标）
+
+骑手端（四期 A，/rider 三端闭环）：
+  骑手登录（RIDER 口令）→ 任务大厅（**5s 轮询 + 接单提示音 + 乐观锁接单/取餐（输取件码）/送达（输收货码）**）
+    → 收入统计（演示级估算）→ 位置上报 → **学生端 tracking 真实联动**
+
+四期企业级（2026-12-16 收官，v4.0）：
+  消息中心（订单状态/拼单邀请/券到期三类消息 + TabBar 未读红点 + 全部已读）
+  履约深化（催单 5 分钟节流 / 准时宝超时赔付横幅 / 售后工单进度时间轴）
+  签到日历（月历视图/连续天数/漏签提示/奖励档位，按 userId 隔离）
+  邀请有奖（邀请码/分享链接/记录与奖励明细）
+  最优券自动推荐（结算页自动选抵扣最大券，可手动切换）
+  秒杀库存进度（进度条/仅剩 n 件/售罄置灰防超卖）
+  晒单广场（图文列表/点赞/好评与有图筛选）
+  图片素材接入（assets/images 本地图优先 + Unsplash 回退 + AppImage 三态兜底）
 ```
 
 ## 🔥 架构设计亮点
@@ -63,8 +77,9 @@ B 端（商家 /admin，桌面两栏）：
 | **安全细节** | 关键词高亮**模板渲染防 XSS**；图片统一 AppImage（懒加载 + 破图兜底）；localStorage 按用户隔离 |
 | **性能 -44%** | Vant 按需引入 + 全路由懒加载：主包 **412KB → 217KB（gzip 153KB → 85.6KB）** |
 | **弱网韧性** | 轮询静默重试（失败不弹 Toast）+ 页面隐藏暂停 + 骨架屏/空态/错误重试三态全覆盖 |
-| **测试金字塔** | Vitest **223 个单测**（价格/时间/地理/搜索/评价/优惠券/会员/时间网格跨天边界/地图投影/推荐引擎打分/足迹去重分组/拼单状态机）+ Playwright **E2E 双用例**（核心链路 9 步 + 拼单双页面实时同步，有状态 API Mock 不依赖后端） |
+| **测试金字塔** | Vitest **253 个单测**（价格/时间/地理/搜索/评价/优惠券/推荐引擎/足迹/拼单/骑手状态机/瓦片源状态机/消息中心/签到日历/秒杀库存/契约回归）+ Playwright **E2E 三用例**（核心链路 9 步 + 拼单双页面实时同步 + 骑手端全流程，有状态 API Mock 不依赖后端） |
 | **三期产品化** | 足迹历史（四类记录 + 版本化上限 + 时间分组）、推荐引擎（纯函数打分 + 确定性扰动 + 多样性去重）、拼单房间（version 乐观比对 + 三通道同步 + 结算闭环） |
+| **四期企业级** | 骑手端三端闭环（真实接口 + 乐观锁 + 学生端联动）、消息中心（三源生产 + 未读红点）、履约深化（催单节流/超时赔付/售后时间轴）、运营营销（签到日历/邀请有奖/最优券/秒杀进度/晒单广场——全部演示级闭环 + API 签名预留） |
 | **双端联动** | 学生端下单 → 商家端 5s 轮询感知 + 语音提示；商家上下架 → 学生端菜单实时售罄置灰；状态机与乐观锁贯穿两端 |
 | **营销体系** | 凑单神器（精准推荐 + 达标自动消失）、预定时间选择器（跨天 15 分钟颗粒 + 23:50 边界单测）、会员卡（渐变卡面 + 免配送费真实减免）、优惠券门槛与满减标签 |
 | **地图方案** | **三级降级**：高德 Key（预留）→ **Leaflet + OSM 零 Key 真地图**（GCJ-02→WGS-84 纠偏、异步 chunk 43.5KB gzip 不进主包）→ SVG 投影路线兜底；骑手 marker 沿轨迹平滑移动 |
@@ -124,11 +139,11 @@ pnpm lint:style       # Stylelint
 pnpm build            # 生产构建（含类型检查）
 ```
 
-## 📌 联调状态（v3.0-full-product）
+## 📌 联调状态（v4.0-enterprise-complete）
 
 - 契约基线：**后端全量源码 d1d8dd7 逐行核对**（17 控制器），前端已收敛**零差异**；搜索/评价/券/推荐/CMS/客服/上传/栏目/时段/对账全部接真实接口。
 - V6 后端增量（模拟履约/搜索补列/种子图）：本地 B 路径已重建（`deliverables-v4/app/backend`），团队 5 提交 patch 到手即替换。
-- 演示级本地实现（REST 签名已预留，后端落地仅换 api 文件）：**历史足迹**（#12）、**推荐 home 场景引擎兜底**（#13）、**拼单房间**（#14，跨设备同步需后端 WS）、会员体系。
+- 演示级本地实现（REST 签名已预留，后端落地仅换 api 文件）：**历史足迹**（#12）、**推荐 home 场景引擎兜底**（#13）、**拼单房间**（#14，跨设备同步需后端 WS）、会员体系、**收入统计**（#15）、**消息中心**（#16）、**催单**（#17）、**签到/邀请/晒单聚合**（#18）。
 - 完整欠账清单见 [`docs/后端遗留待办清单.md`](../docs/后端遗留待办清单.md)。
 
 ## 🎬 演示账号与路径
