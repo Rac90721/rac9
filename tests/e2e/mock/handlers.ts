@@ -570,6 +570,8 @@ export function handle(
         return { orderId, orderStatus: 'DELIVERED', sharing: false }
       }
       const frac = elapsed / CYCLE_MS
+      // ageSeconds 周期性 0~35 循环：>30 时 stale=true（真实「位置更新有延迟」演示语义）
+      const ageSeconds = Math.floor((elapsed / 1000) % 35)
       return {
         orderId,
         orderStatus: 'DELIVERING',
@@ -580,14 +582,14 @@ export function handle(
           taskId: 7,
           taskVersion: 2,
           seq: Math.floor(elapsed / 10_000) + 1,
-          sampledAt: Date.now(),
+          sampledAt: Date.now() - ageSeconds * 1000,
           receivedAt: Date.now(),
           lng: start.lng + (end.lng - start.lng) * frac,
           lat: start.lat + (end.lat - start.lat) * frac,
           accuracyM: 20,
           coordSys: 'GCJ-02',
-          ageSeconds: 0,
-          stale: false,
+          ageSeconds,
+          stale: ageSeconds > 30,
         },
       }
     }
