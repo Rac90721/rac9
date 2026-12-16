@@ -1,0 +1,1 @@
+import{C as a,D as t,aF as d,aG as n,a9 as u}from"./index-QLLScsi_.js";function c(s){return a(t.ADDRESSES,void 0,s)}function f(s,e){return u(t.ADDRESSES,s,e)}function o(s,e,r){return n(t.addressItem(s),e,r)}function A(s,e){return d(t.addressItem(s),e)}async function D(s){return o(s,{isDefault:!0})}export{f as c,A as d,c as g,D as s,o as u};
