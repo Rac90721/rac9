@@ -46,12 +46,16 @@ describe('Banner 配置：完整性校验', () => {
     }
   })
 
-  it('图片为 Unsplash HTTPS 直链（真实美食图，含压缩参数；失败由 AppImage 插画兜底）', () => {
+  it('图片为本地素材或 Unsplash HTTPS 直链（四期任务二：本地图命中取打包资产，缺失回退远程；失败由 AppImage 插画兜底）', () => {
     for (const banner of HOME_BANNERS) {
       expect(banner.imageUrl).toBeTruthy()
-      expect(banner.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\//)
-      expect(banner.imageUrl).toContain('auto=format')
-      expect(banner.imageUrl).toMatch(/q=\d+/) // 压缩质量档（Banner 高参数 70 / 缩略 60）
+      const isLocalAsset = banner.imageUrl.startsWith('/assets/')
+      const isRemote = /^https:\/\/images\.unsplash\.com\//.test(banner.imageUrl)
+      expect(isLocalAsset || isRemote).toBe(true)
+      if (isRemote) {
+        expect(banner.imageUrl).toContain('auto=format')
+        expect(banner.imageUrl).toMatch(/q=\d+/) // 压缩质量档（Banner 高参数 70 / 缩略 60）
+      }
     }
   })
 

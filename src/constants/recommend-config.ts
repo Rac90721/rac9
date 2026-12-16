@@ -5,6 +5,7 @@
  * 含 1 个售罄项演示「售罄置灰」；图源复用 Unsplash 真实美食图。
  */
 import { unsplashUrl } from '@/constants/unsplash'
+import { withLocalFallback } from '@/utils/image'
 import type { RecommendCandidate } from '@/types/recommend'
 
 export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
@@ -12,7 +13,7 @@ export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
     id: 1,
     skuId: 101,
     name: '黄焖鸡米饭 · 标准份',
-    imageUrl: unsplashUrl('photo-1547592180-85f173990554', 400, 320, 70),
+    imageUrl: withLocalFallback(unsplashUrl('photo-1547592180-85f173990554', 400, 320, 70), ['misc/reco-8']),
     priceCents: 1380,
     originalPriceCents: 1580,
     monthlySales: 512,
@@ -28,7 +29,7 @@ export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
     id: 2,
     skuId: 102,
     name: '芒果冰沙',
-    imageUrl: unsplashUrl('photo-1553530666-ba11a7da3888', 400, 480, 70),
+    imageUrl: withLocalFallback(unsplashUrl('photo-1553530666-ba11a7da3888', 400, 480, 70), ['misc/reco-8']),
     priceCents: 880,
     originalPriceCents: null,
     monthlySales: 326,
@@ -44,7 +45,7 @@ export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
     id: 3,
     skuId: 103,
     name: '黑椒牛肉面',
-    imageUrl: unsplashUrl('photo-1569718212165-3a8278d5f624', 400, 320, 70),
+    imageUrl: withLocalFallback(unsplashUrl('photo-1569718212165-3a8278d5f624', 400, 320, 70), ['misc/reco-8']),
     priceCents: 1580,
     originalPriceCents: null,
     monthlySales: 448,
@@ -60,7 +61,7 @@ export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
     id: 4,
     skuId: 104,
     name: '轻食沙拉碗',
-    imageUrl: unsplashUrl('photo-1546069901-ba9599a7e63c', 400, 480, 70),
+    imageUrl: withLocalFallback(unsplashUrl('photo-1546069901-ba9599a7e63c', 400, 480, 70), ['misc/reco-8']),
     priceCents: 1180,
     originalPriceCents: 1380,
     monthlySales: 205,
@@ -76,7 +77,7 @@ export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
     id: 5,
     skuId: 105,
     name: '草莓奶油松饼',
-    imageUrl: unsplashUrl('photo-1567620905732-2d1ec7ab7445', 400, 320, 70),
+    imageUrl: withLocalFallback(unsplashUrl('photo-1567620905732-2d1ec7ab7445', 400, 320, 70), ['misc/reco-8']),
     priceCents: 1680,
     originalPriceCents: null,
     monthlySales: 173,
@@ -92,7 +93,7 @@ export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
     id: 6,
     skuId: 106,
     name: '珍珠奶茶 · 大杯',
-    imageUrl: unsplashUrl('photo-1558857563-b371033873b8', 400, 480, 70),
+    imageUrl: withLocalFallback(unsplashUrl('photo-1558857563-b371033873b8', 400, 480, 70), ['misc/reco-8']),
     priceCents: 900,
     originalPriceCents: 1200,
     monthlySales: 603,
@@ -108,7 +109,7 @@ export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
     id: 7,
     skuId: 107,
     name: '现切水果盒',
-    imageUrl: unsplashUrl('photo-1490474418585-ba9bad8fd0ea', 400, 320, 70),
+    imageUrl: withLocalFallback(unsplashUrl('photo-1490474418585-ba9bad8fd0ea', 400, 320, 70), ['misc/reco-8']),
     priceCents: 980,
     originalPriceCents: null,
     monthlySales: 264,
@@ -124,7 +125,7 @@ export const RECOMMEND_CANDIDATES: RecommendCandidate[] = [
     id: 8,
     skuId: 108,
     name: '手撕鸡拌饭',
-    imageUrl: unsplashUrl('photo-1569058242253-92a9c755a0ec', 400, 320, 70),
+    imageUrl: withLocalFallback(unsplashUrl('photo-1569058242253-92a9c755a0ec', 400, 320, 70), ['misc/reco-8']),
     priceCents: 1480,
     originalPriceCents: null,
     monthlySales: 389,
