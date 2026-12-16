@@ -1,0 +1,1 @@
+import{C as n,D as o}from"./index-i5-8ygIx.js";function i(t){return n(o.DELIVERY_POINTS,void 0,t)}function u(t,e,r){return n(o.shopDeliverySlots(t),e,r)}function a(t){return n(o.CAMPUSES,void 0,t)}function S(t,e){return n(o.SHOPS,t,e)}function g(t,e){return n(o.shopMenu(t),void 0,e)}export{i as a,g as b,u as c,a as d,S as g};

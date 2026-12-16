@@ -34,6 +34,9 @@
       </span>
     </div>
 
+    <!-- 签到日历（四期 C：月历视图 + 连续天数 + 漏签提示） -->
+    <SigninCalendar :state="signState" />
+
     <!-- 疯狂抢券区 -->
     <div class="coupons-center__section">
       <div class="coupons-center__section-head">
@@ -82,14 +85,18 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import dayjs from 'dayjs'
 import { showToast } from 'vant'
 import { claimCoupon, getCoupons } from '@/api/coupon'
-import { canSignToday, readSignState, signToday } from '@/utils/signin'
-import { EmptyState, Money } from '@/components'
+import { useUserStore } from '@/store/user'
+import { canSignToday, readSignState, signinKeyOf, signToday } from '@/utils/signin'
+import { EmptyState, Money, SigninCalendar } from '@/components'
 import type { Coupon } from '@/types/coupon'
 
-// ---------- 签到 ----------
-const signState = ref(readSignState())
+// ---------- 签到（四期 C：按 userId 隔离 + 签到日历） ----------
+const userStore = useUserStore()
+const signinKey = computed(() => signinKeyOf(userStore.userInfo?.userId ?? null))
+const signState = ref(readSignState(signinKey.value))
 const signed = computed(() => !canSignToday(signState.value))
 
 interface FallingCoin {
@@ -101,7 +108,7 @@ const fallingCoins = ref<FallingCoin[]>([])
 let coinSeq = 0
 
 function onSign(): void {
-  signState.value = signToday(signState.value)
+  signState.value = signToday(signState.value, dayjs().format('YYYY-MM-DD'), signinKey.value)
   showToast(`签到成功！已连续 ${signState.value.streak} 天`)
   // 金币掉落粒子（12 枚，随机横位与延时，CSS 动画结束后清理）
   const coins: FallingCoin[] = Array.from({ length: 12 }, () => ({

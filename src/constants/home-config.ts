@@ -32,6 +32,8 @@ export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
     imageUrl: withLocalFallback(unsplashUrl('photo-1526318896980-cf78c088247c', 300, 240, 65), ['misc/flash-1']),
     originalPriceCents: 1500,
     flashPriceCents: 990,
+    totalStock: 200,
+    soldCount: 168,
     shopId: 1,
   },
   {
@@ -40,6 +42,8 @@ export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
     imageUrl: withLocalFallback(unsplashUrl('photo-1558857563-b371033873b8', 300, 240, 65), ['misc/flash-2']),
     originalPriceCents: 1200,
     flashPriceCents: 690,
+    totalStock: 150,
+    soldCount: 132,
     shopId: 2,
   },
   {
@@ -48,6 +52,8 @@ export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
     imageUrl: withLocalFallback(unsplashUrl('photo-1569718212165-3a8278d5f624', 300, 240, 65), ['misc/flash-3']),
     originalPriceCents: 1800,
     flashPriceCents: 1290,
+    totalStock: 100,
+    soldCount: 100, // 售罄演示：置灰 + 防超卖提示
     shopId: 2,
   },
   {
@@ -56,6 +62,8 @@ export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
     imageUrl: withLocalFallback(unsplashUrl('photo-1568901346375-23c9450c58cd', 300, 240, 65), ['misc/flash-4']),
     originalPriceCents: 2200,
     flashPriceCents: 1580,
+    totalStock: 300,
+    soldCount: 87,
     shopId: 1,
   },
 ]

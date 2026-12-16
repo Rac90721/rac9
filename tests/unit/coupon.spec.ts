@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calcTotalWithCoupon, isCouponApplicable, ownedCouponsOf, promotionTagOf } from '@/utils/coupon'
+import { bestCouponFor, calcTotalWithCoupon, isCouponApplicable, ownedCouponsOf, promotionTagOf } from '@/utils/coupon'
 
 describe('isCouponApplicable：门槛判定', () => {
   const coupon = { amountCents: 500, minOrderCents: 2000 }
@@ -100,5 +100,34 @@ describe('ownedCouponsOf：后端四态语义筛选', () => {
 
   it('空列表返回空数组', () => {
     expect(ownedCouponsOf([])).toEqual([])
+  })
+})
+
+describe('bestCouponFor：最优券自动推荐（四期 C）', () => {
+  const base = { name: '券', expireDate: '2026-12-31', shopId: null, status: 'OWNED' as const }
+
+  it('选满足门槛且抵扣最大者', () => {
+    const coupons = [
+      { ...base, id: 1, amountCents: 500, minOrderCents: 2000 },
+      { ...base, id: 2, amountCents: 800, minOrderCents: 3000 },
+    ]
+    expect(bestCouponFor(coupons, 3500)?.id).toBe(2)
+    expect(bestCouponFor(coupons, 2500)?.id).toBe(1) // 3000 门槛不满足
+  })
+
+  it('金额相同取门槛更低者', () => {
+    const coupons = [
+      { ...base, id: 1, amountCents: 500, minOrderCents: 2000 },
+      { ...base, id: 2, amountCents: 500, minOrderCents: 1000 },
+    ]
+    expect(bestCouponFor(coupons, 2500)?.id).toBe(2)
+  })
+
+  it('无可用券返回 null（含非 OWNED 券不参与）', () => {
+    expect(bestCouponFor([], 1000)).toBeNull()
+    expect(bestCouponFor([{ ...base, id: 1, amountCents: 500, minOrderCents: 2000 }], 1500)).toBeNull()
+    expect(
+      bestCouponFor([{ ...base, id: 1, amountCents: 500, minOrderCents: 1000, status: 'AVAILABLE' }], 1500),
+    ).toBeNull()
   })
 })

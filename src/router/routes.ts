@@ -120,6 +120,20 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '消息中心' },
       },
       {
+        // 四期 C：邀请有奖
+        path: 'invite',
+        name: 'StudentInvite',
+        component: () => import('@/pages/student/invite/index.vue'),
+        meta: { title: '邀请有奖' },
+      },
+      {
+        // 四期 C：晒单广场
+        path: 'review-square',
+        name: 'StudentReviewSquare',
+        component: () => import('@/pages/student/review-square/index.vue'),
+        meta: { title: '晒单广场' },
+      },
+      {
         path: 'user/address-list',
         name: 'StudentAddressList',
         component: () => import('@/pages/user/address-list/index.vue'),

@@ -81,6 +81,8 @@
     <!-- 更多推荐 -->
     <van-cell-group inset title="更多推荐" class="user-page__group">
       <van-cell title="宿舍拼单" icon="friends-o" is-link @click="goGroupHistory" />
+      <van-cell title="邀请有奖" icon="gift-o" is-link @click="goInvite" />
+      <van-cell title="晒单广场" icon="photo-o" is-link @click="goReviewSquare" />
       <van-cell title="校园卡充值（敬请期待）" icon="gold-coin-o" />
     </van-cell-group>
 
@@ -161,6 +163,14 @@ function goMessages(): void {
 
 function goGroupHistory(): void {
   void router.push('/student/group-history')
+}
+
+function goInvite(): void {
+  void router.push('/student/invite')
+}
+
+function goReviewSquare(): void {
+  void router.push('/student/review-square')
 }
 
 // ---------- 客服（批次 4：GET /support 匿名可访问；失败降级提示） ----------

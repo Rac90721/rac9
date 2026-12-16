@@ -200,7 +200,7 @@ import { useHomeStore } from '@/store/home'
 import { useMembershipStore } from '@/store/membership'
 import { errorMessage } from '@/utils/error'
 import { calcTotalWithMemberFee, recommendAddOns } from '@/utils/pricing'
-import { ownedCouponsOf } from '@/utils/coupon'
+import { bestCouponFor, ownedCouponsOf } from '@/utils/coupon'
 import { formatCents } from '@/utils/format'
 import {
   AddonShelf,
@@ -422,9 +422,25 @@ const payableTotalCents = computed(() => {
   return discount > 0 ? base - discount : base
 })
 
+/** 用户是否已手动选择/取消过券（手动后不再自动改选） */
+const manualCouponPicked = ref(false)
+
 function onSelectCoupon(coupon: Coupon | null): void {
+  manualCouponPicked.value = true
   selectedCoupon.value = coupon
 }
+
+// ---------- 四期 C：最优券自动推荐（报价与券就绪后自动选一次，可手动切换/取消） ----------
+function autoPickBestCoupon(): void {
+  if (manualCouponPicked.value || selectedCoupon.value !== null) return
+  const amount = quote.value?.itemAmountCents ?? cart.totalCents
+  selectedCoupon.value = bestCouponFor(ownedCoupons.value, amount)
+}
+
+watch(
+  () => [quote.value?.itemAmountCents, ownedCoupons.value.length] as const,
+  () => autoPickBestCoupon(),
+)
 
 function goMembership(): void {
   void router.push('/student/user/membership')

@@ -9,6 +9,30 @@ export function ownedCouponsOf(coupons: Coupon[]): Coupon[] {
   return coupons.filter((c) => c.status === 'OWNED')
 }
 
+/**
+ * 最优券自动推荐（四期 C）：在满足门槛的已领券中选抵扣金额最大者；
+ * 金额相同 → 门槛更低者优先（适用面更广），再相同 → id 小者（确定性）。
+ * 无可用券返回 null（结算页不自动选中）。
+ */
+export function bestCouponFor(coupons: Coupon[], itemAmountCents: number): Coupon | null {
+  const usable = coupons.filter(
+    (c) => c.status === 'OWNED' && isCouponApplicable(c, itemAmountCents),
+  )
+  if (usable.length === 0) return null
+  return usable.reduce((best, c) => {
+    if (c.amountCents > best.amountCents) return c
+    if (c.amountCents === best.amountCents && c.minOrderCents < best.minOrderCents) return c
+    if (
+      c.amountCents === best.amountCents &&
+      c.minOrderCents === best.minOrderCents &&
+      c.id < best.id
+    ) {
+      return c
+    }
+    return best
+  })
+}
+
 /** 券是否满足使用门槛（按商品小计判定，不含打包/配送费） */
 export function isCouponApplicable(
   coupon: Pick<Coupon, 'amountCents' | 'minOrderCents'>,

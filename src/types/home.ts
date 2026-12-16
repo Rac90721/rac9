@@ -26,7 +26,7 @@ export interface HomeCategory {
   keyword: string
 }
 
-/** 限时秒杀商品（批次 3） */
+/** 限时秒杀商品（批次 3；四期 C：库存进度与防超卖） */
 export interface FlashSaleItem {
   id: number
   name: string
@@ -36,6 +36,10 @@ export interface FlashSaleItem {
   /** 秒杀价（分） */
   flashPriceCents: number
   shopId: number
+  /** 秒杀总库存（四期 C） */
+  totalStock: number
+  /** 已抢数量（四期 C；soldCount >= totalStock 即售罄） */
+  soldCount: number
 }
 
 /** 猜你喜欢单品（批次 3 双列瀑布流；批次 B 扩展引擎输出字段，旧种子用法兼容） */
