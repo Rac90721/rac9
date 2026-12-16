@@ -92,6 +92,16 @@
       >
         {{ phrase.text }}
       </button>
+      <!-- v4.1 P3：用户自定义快捷短语（与内置短语并列，一键发送） -->
+      <button
+        v-for="phrase in phraseStore.phrases"
+        :key="phrase.id"
+        class="chat-page__quick-item chat-page__quick-item--custom"
+        type="button"
+        @click="onQuickPhrase(phrase.text)"
+      >
+        {{ phrase.text }}
+      </button>
       <button class="chat-page__quick-item" type="button" @click="onSendOrderCard">
         📋 发送当前订单
       </button>
@@ -131,6 +141,7 @@ import { useRequest } from '@/api/useRequest'
 import { getOrderDetail } from '@/api/order'
 import { useChatStore } from '@/store/chat'
 import { useUserStore } from '@/store/user'
+import { usePhraseStore } from '@/store/phrase'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { useShopStore } from '@/store/shop'
 import { formatTime } from '@/utils/format'
@@ -142,6 +153,7 @@ const route = useRoute()
 const router = useRouter()
 const chat = useChatStore()
 const userStore = useUserStore()
+const phraseStore = usePhraseStore()
 const shopStore = useShopStore()
 
 const orderId = computed(() => Number(route.params.orderId))

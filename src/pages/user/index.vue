@@ -72,6 +72,32 @@
       </div>
     </div>
 
+    <!-- v4.1 P3：成就徽章（已点亮彩色 + 未点亮置灰 + 进度条） -->
+    <div class="user-page__badges">
+      <div class="user-page__badges-head">
+        <span class="user-page__badges-title">我的成就</span>
+        <span class="user-page__badges-count">已点亮 {{ badgeStore.unlockedCount }}/{{ badgeStore.badges.length }}</span>
+      </div>
+      <div class="user-page__badges-grid">
+        <div
+          v-for="badge in badgeStore.badges"
+          :key="badge.key"
+          class="user-page__badge"
+          :class="{ 'user-page__badge--locked': !badge.unlocked }"
+        >
+          <span class="user-page__badge-icon">{{ badge.unlocked ? '🏅' : '🔒' }}</span>
+          <span class="user-page__badge-name">{{ badge.name }}</span>
+          <span class="user-page__badge-progress">{{ Math.min(badge.progress, badge.target) }}/{{ badge.target }}</span>
+          <div class="user-page__badge-bar">
+            <div
+              class="user-page__badge-fill"
+              :style="{ width: `${Math.min(100, Math.round((badge.progress / badge.target) * 100))}%` }"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 我的服务 -->
     <van-cell-group inset title="我的服务" class="user-page__group">
       <van-cell title="我的订单" icon="orders-o" is-link @click="goOrders" />
@@ -81,6 +107,12 @@
         </template>
       </van-cell>
       <van-cell title="口味偏好" icon="fire-o" is-link @click="goPreference" />
+      <van-cell title="快捷短语" icon="edit" is-link @click="goPhrases" />
+      <van-cell title="主题装扮" icon="brush-o" is-link @click="themeSheetShow = true">
+        <template #value>
+          <span class="user-page__theme-value">{{ themeName }}</span>
+        </template>
+      </van-cell>
       <van-cell title="联系客服" icon="service-o" is-link @click="onContact" />
       <van-cell title="帮助与反馈" icon="question-o" is-link @click="onContact" />
     </van-cell-group>
@@ -107,6 +139,15 @@
       description="客服通道"
       @select="onSupportSelect"
     />
+
+    <!-- 主题切换弹层（v4.1 P3：3 套主题色，全局 CSS 变量即时生效） -->
+    <van-action-sheet
+      v-model:show="themeSheetShow"
+      :actions="themeActions"
+      cancel-text="取消"
+      description="选择主题色"
+      @select="onThemePick"
+    />
   </div>
 </template>
 
@@ -120,12 +161,34 @@ import { useMembershipStore } from '@/store/membership'
 import { useRequest } from '@/api/useRequest'
 import { getSupportInfo } from '@/api/support'
 import { useMessageStore } from '@/store/message'
+import { useBadgeStore } from '@/store/badge'
+import { useThemeStore } from '@/store/theme'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { PROFILE_BACKGROUNDS } from '@/constants/profile-assets'
+import { THEME_LIST } from '@/utils/theme'
 
 const router = useRouter()
 const userStore = useUserStore()
 const messageStore = useMessageStore()
+const badgeStore = useBadgeStore()
+const themeStore = useThemeStore()
+
+// ---------- v4.1 P3：主题切换弹层 ----------
+const themeSheetShow = ref(false)
+const themeName = computed(
+  () => THEME_LIST.find((t) => t.id === themeStore.themeId)?.name ?? '活力橙',
+)
+
+function onThemePick(action: { id?: string }): void {
+  const id = action.id as 'orange' | 'green' | 'blue'
+  if (id) themeStore.applyTheme(id)
+  themeSheetShow.value = false
+}
+
+/** 主题选项（名称 + 色点，actions 支持 subname 展示色值） */
+const themeActions = computed(() =>
+  THEME_LIST.map((t) => ({ name: t.name, id: t.id, subname: t.colors.primary })),
+)
 
 // 进入个人中心即装载消息（红点角标数据源）
 onMounted(() => {
@@ -181,6 +244,10 @@ function goMessages(): void {
 
 function goPreference(): void {
   void router.push('/student/user/preference')
+}
+
+function goPhrases(): void {
+  void router.push('/student/user/phrases')
 }
 
 function goGroupHistory(): void {
@@ -309,6 +376,88 @@ void membership.load()
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  &__theme-value {
+    color: var(--app-color-primary);
+    font-size: var(--app-font-xs);
+  }
+
+  // v4.1 P3：成就徽章
+  &__badges {
+    padding: var(--app-space-3) var(--app-space-4) 0;
+  }
+
+  &__badges-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: var(--app-space-2);
+  }
+
+  &__badges-title {
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-lg);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__badges-count {
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+
+  &__badges-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--app-space-2);
+  }
+
+  &__badge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: var(--app-space-3) var(--app-space-2);
+    background: var(--app-color-bg-card);
+    border-radius: var(--app-radius-lg);
+    box-shadow: var(--app-shadow-card);
+
+    &--locked {
+      filter: grayscale(0.9);
+      opacity: 0.7;
+    }
+  }
+
+  &__badge-icon {
+    font-size: 22px;
+  }
+
+  &__badge-name {
+    margin-top: 2px;
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-xs);
+    font-weight: var(--app-font-weight-medium);
+    white-space: nowrap;
+  }
+
+  &__badge-progress {
+    margin-top: 1px;
+    color: var(--app-color-text-4);
+    font-size: 10px;
+  }
+
+  &__badge-bar {
+    width: 100%;
+    height: 3px;
+    margin-top: 4px;
+    border-radius: 2px;
+    background: var(--app-color-bg-page);
+    overflow: hidden;
+  }
+
+  &__badge-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--app-color-price), var(--app-color-primary));
   }
 
   &__profile-meta {

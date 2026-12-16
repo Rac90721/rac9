@@ -160,6 +160,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '口味偏好' },
       },
       {
+        // v4.1 P3：快捷短语管理
+        path: 'user/phrases',
+        name: 'StudentPhrases',
+        component: () => import('@/pages/user/phrases/index.vue'),
+        meta: { title: '快捷短语' },
+      },
+      {
         path: 'user/coupons',
         name: 'StudentCoupons',
         component: () => import('@/pages/user/coupons/index.vue'),

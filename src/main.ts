@@ -9,6 +9,7 @@ import App from './App.vue'
 import router from './router'
 import { onUnauthorized } from '@/api/request'
 import { useUserStore } from '@/store/user'
+import { useThemeStore } from '@/store/theme'
 import 'nprogress/nprogress.css'
 import '@/styles/nprogress.css'
 import '@/styles/tokens.css'
@@ -28,5 +29,8 @@ onUnauthorized(() => {
   if (current.path === '/login') return
   void router.replace({ path: '/login', query: { redirect: current.fullPath } })
 })
+
+// v4.1 P3：启动即应用已保存主题（CSS 变量全局覆盖，刷新仍生效）
+useThemeStore().applyStoredTheme()
 
 app.mount('#app')

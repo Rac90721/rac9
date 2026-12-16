@@ -72,6 +72,20 @@
           {{ tag }}
         </span>
       </div>
+      <!-- v4.1 P3：自定义快捷短语 chips（与口味 chips 并列，同一追加/移除语义） -->
+      <div v-if="phraseStore.phrases.length > 0" class="settle-page__remark-tags">
+        <span class="settle-page__remark-tags-label">我的短语</span>
+        <span
+          v-for="phrase in phraseStore.phrases"
+          :key="phrase.id"
+          class="settle-page__remark-tag"
+          :class="{ 'settle-page__remark-tag--added': remark.includes(phrase.text) }"
+          role="button"
+          @click="toggleRemarkTag(phrase.text)"
+        >
+          {{ phrase.text }}
+        </span>
+      </div>
       <van-field
         v-model="remark"
         type="textarea"
@@ -217,6 +231,8 @@ import { calcTotalWithMemberFee, recommendAddOns } from '@/utils/pricing'
 import { bestCouponFor, ownedCouponsOf } from '@/utils/coupon'
 import { remarkTagsOf } from '@/utils/preference'
 import { usePreferenceStore } from '@/store/preference'
+import { useBadgeStore } from '@/store/badge'
+import { usePhraseStore } from '@/store/phrase'
 import { formatCents } from '@/utils/format'
 import {
   AddonShelf,
@@ -235,6 +251,8 @@ const router = useRouter()
 const cart = useCartStore()
 const historyStore = useHistoryStore()
 const preferenceStore = usePreferenceStore()
+const badgeStore = useBadgeStore()
+const phraseStore = usePhraseStore()
 const groupStore = useGroupStore()
 
 // ---------- 拼单结算（三期批次 C：?groupRoom= 参数 → 合并房间行带入结算） ----------
@@ -379,6 +397,8 @@ const {
   submit,
 } = useOrderSubmit({
   onSuccess: (order) => {
+    // v4.1 P3：成就计数（订单数 +1；选券时用券数 +1）
+    badgeStore.recordOrder(selectedCoupon.value !== null)
     // 三期批次 C：拼单结算成功 → 房间完成（成员端提示「拼单已完成」+ 历史记录）
     if (groupRoomId.value) {
       const room = groupStore.room

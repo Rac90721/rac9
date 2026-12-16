@@ -56,6 +56,7 @@ import { showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
 import { getOrderDetail } from '@/api/order'
 import { createReview } from '@/api/review'
+import { useBadgeStore } from '@/store/badge'
 import { uploadImage } from '@/api/upload'
 import { useShopStore } from '@/store/shop'
 import { validateReviewInput } from '@/utils/review'
@@ -64,6 +65,7 @@ import type { UploaderFileListItem } from 'vant'
 const route = useRoute()
 const router = useRouter()
 const shopStore = useShopStore()
+const badgeStore = useBadgeStore()
 
 const orderId = computed(() => Number(route.params.orderId))
 
@@ -132,6 +134,7 @@ async function onSubmit(): Promise<void> {
       images,
     })
     showToast('评价成功')
+    badgeStore.recordReview() // v4.1 P3：好评达人徽章计数
     void router.back()
   } catch {
     // 错误已由 request 层 Toast（如「该订单已评价过」「仅已送达订单可评价」）
