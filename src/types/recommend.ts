@@ -69,19 +69,26 @@ export interface RecommendCandidate {
   category: string
   /** 门店粗品类（后端 shop.category：FOOD/RETAIL——与足迹记录口径一致，品类偏好权重键） */
   shopCategory: string
+  /** v4.1 P2：口味/忌口标签（spicy/peanut/cilantro…，偏好加权与忌口冲突判定用） */
+  tags?: string[]
   shopId: number
   shopName: string
   sellable: number
   status: string
 }
 
-/** 打分上下文（足迹/历史联动 + 当前时段） */
+/** 打分上下文（足迹/历史联动 + 当前时段 + v4.1 P2 口味偏好） */
 export interface RecommendContext {
   timeSlot: MealSlot
   /** 品类偏好权重（categoryWeightsOf 归一化，sum=1） */
   categoryWeights: Record<string, number>
   /** 下单过的 skuId（「最近买过」标签与加权） */
   orderedSkuIds: number[]
+  /** v4.1 P2：口味偏好（空 = 不加权，恢复原排序） */
+  preferences?: {
+    favoriteCategories: string[]
+    avoid: string[]
+  }
 }
 
 /** 引擎输出项 */

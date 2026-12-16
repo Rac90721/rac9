@@ -195,3 +195,49 @@ describe('recommend：主流程', () => {
     expect(r3()).not.toBe(r1())
   })
 })
+
+describe('recommend：偏好加权（v4.1 P2）', () => {
+  const candidates = [
+    candidate({ id: 1, skuId: 1, category: 'milkTea', tags: ['sweet'], monthlySales: 300, repurchaseRate: 0.8, shopId: 1 }),
+    candidate({ id: 2, skuId: 2, category: 'rice', tags: ['spicy', 'peanut'], monthlySales: 400, repurchaseRate: 0.85, shopId: 2 }),
+    candidate({ id: 3, skuId: 3, category: 'salad', tags: [], monthlySales: 200, repurchaseRate: 0.7, shopId: 1 }),
+  ]
+
+  it('常吃品类加分 +15：奶茶粉场景奶茶升序', () => {
+    const noPref = recommend(candidates, ctx(), { seed: 1 })
+    const milkTeaFan = recommend(
+      candidates,
+      ctx({ preferences: { favoriteCategories: ['milkTea'], avoid: [] } }),
+      { seed: 1 },
+    )
+    // 同种子下分数差恒定：奶茶候选分数 +15
+    const scoreOf = (list: { skuId: number; score: number }[], skuId: number) =>
+      list.find((i) => i.skuId === skuId)?.score ?? 0
+    expect(scoreOf(milkTeaFan, 1) - scoreOf(noPref, 1)).toBeCloseTo(15)
+  })
+
+  it('忌口冲突降权 −20', () => {
+    const noPref = recommend(candidates, ctx(), { seed: 1 })
+    const peanutAvoid = recommend(
+      candidates,
+      ctx({ preferences: { favoriteCategories: [], avoid: ['peanut'] } }),
+      { seed: 1 },
+    )
+    const scoreOf = (list: { skuId: number; score: number }[], skuId: number) =>
+      list.find((i) => i.skuId === skuId)?.score ?? 0
+    expect(scoreOf(peanutAvoid, 2) - scoreOf(noPref, 2)).toBeCloseTo(-20)
+  })
+
+  it('空偏好恢复原排序（确定性一致）', () => {
+    const a = recommend(candidates, ctx(), { seed: 7 })
+    const b = recommend(candidates, ctx({ preferences: { favoriteCategories: [], avoid: [] } }), { seed: 7 })
+    expect(a.map((i) => i.id)).toEqual(b.map((i) => i.id))
+  })
+
+  it('理由标签：常吃品类优先「合你口味」', () => {
+    const c = candidate({ id: 9, skuId: 9, category: 'milkTea', tags: ['sweet'], shopCategory: 'FOOD' })
+    expect(
+      reasonLabelOf(c, ctx({ preferences: { favoriteCategories: ['milkTea'], avoid: [] } })),
+    ).toBe('合你口味')
+  })
+})

@@ -80,6 +80,7 @@
           <van-badge v-if="messageStore.unreadCount > 0" :content="messageStore.unreadCount" max="99" />
         </template>
       </van-cell>
+      <van-cell title="口味偏好" icon="fire-o" is-link @click="goPreference" />
       <van-cell title="联系客服" icon="service-o" is-link @click="onContact" />
       <van-cell title="帮助与反馈" icon="question-o" is-link @click="onContact" />
     </van-cell-group>
@@ -176,6 +177,10 @@ function goOrders(): void {
 
 function goMessages(): void {
   void router.push('/student/message-center')
+}
+
+function goPreference(): void {
+  void router.push('/student/user/preference')
 }
 
 function goGroupHistory(): void {

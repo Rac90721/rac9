@@ -142,6 +142,7 @@ import { homeBannersOf } from '@/utils/cms'
 import { categoryWeightsOf, recommend, timeSlotOf } from '@/utils/recommend'
 import { getRecommendations } from '@/api/recommend'
 import { useHistoryStore } from '@/store/history'
+import { usePreferenceStore } from '@/store/preference'
 import { useUserStore } from '@/store/user'
 import type { GuessLikeItem } from '@/types/home'
 import type { RecommendContext, RecommendedItem } from '@/types/recommend'
@@ -152,6 +153,7 @@ const router = useRouter()
 const homeStore = useHomeStore()
 const userStore = useUserStore()
 const historyStore = useHistoryStore()
+const preferenceStore = usePreferenceStore()
 
 // ---------- 交付点 ----------
 const { data: points } = useRequest(getDeliveryPoints)
@@ -310,7 +312,7 @@ const exposedIds = ref<Set<number>>(new Set())
 const guessVisible = computed(() => guessAll.value.slice(0, guessVisibleCount.value))
 const guessHasMore = computed(() => guessVisibleCount.value < guessAll.value.length)
 
-/** 引擎上下文：足迹店铺品类 → 权重；下单商品 → 「最近买过」；当前时段 */
+/** 引擎上下文：足迹店铺品类 → 权重；下单商品 → 「最近买过」；当前时段；口味偏好（v4.1 P2） */
 function buildEngineContext(): RecommendContext {
   const counts: Record<string, number> = {}
   for (const visit of historyStore.shops) {
@@ -322,6 +324,10 @@ function buildEngineContext(): RecommendContext {
     timeSlot: timeSlotOf(new Date().getHours()),
     categoryWeights: categoryWeightsOf(counts),
     orderedSkuIds: historyStore.orderedProducts.map((o) => o.skuId),
+    preferences: {
+      favoriteCategories: preferenceStore.preferences.favoriteCategories,
+      avoid: preferenceStore.preferences.avoid,
+    },
   }
 }
 
@@ -419,9 +425,9 @@ function onGuessExpose(item: GuessLikeItem): void {
   exposedIds.value = next
 }
 
-// 足迹/历史清空后自动重算（批次 A revision 联动）
+// 足迹/历史清空、偏好变化后自动重算（批次 A revision + v4.1 P2 偏好 revision 联动）
 watch(
-  () => historyStore.revision,
+  [() => historyStore.revision, () => preferenceStore.revision],
   () => {
     if (guessLoading.value) return
     feedSeed.value += 1

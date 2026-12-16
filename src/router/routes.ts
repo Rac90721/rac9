@@ -153,6 +153,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '编辑资料' },
       },
       {
+        // v4.1 P2：口味偏好（联动结算备注与推荐引擎）
+        path: 'user/preference',
+        name: 'StudentPreference',
+        component: () => import('@/pages/user/preference/index.vue'),
+        meta: { title: '口味偏好' },
+      },
+      {
         path: 'user/coupons',
         name: 'StudentCoupons',
         component: () => import('@/pages/user/coupons/index.vue'),

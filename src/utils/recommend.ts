@@ -80,6 +80,10 @@ export interface ScoreStats {
   jitter: number
 }
 
+/** 偏好加权档位（v4.1 P2）：常吃品类 +15 / 忌口冲突 −20 */
+export const PREFERENCE_BONUS = 15
+export const AVOID_PENALTY = -20
+
 /** 单候选打分（确定性：除 jitter 外全部由输入决定） */
 export function scoreCandidate(
   candidate: RecommendCandidate,
@@ -94,6 +98,14 @@ export function scoreCandidate(
     score += Math.min(Math.max(candidate.monthlySales, 0) / stats.maxSales, 1) * 15
   }
   score += Math.min(Math.max(candidate.repurchaseRate, 0), 1) * 10
+  // v4.1 P2：口味偏好加权（空偏好零影响 → 恢复原排序）
+  const prefs = ctx.preferences
+  if (prefs && prefs.favoriteCategories.includes(candidate.category)) {
+    score += PREFERENCE_BONUS
+  }
+  if (prefs && prefs.avoid.some((key) => (candidate.tags ?? []).includes(key))) {
+    score += AVOID_PENALTY
+  }
   score += stats.jitter * 5
   return score
 }
@@ -101,6 +113,9 @@ export function scoreCandidate(
 /** 理由标签：按优先级取最高贡献维度 */
 export function reasonLabelOf(candidate: RecommendCandidate, ctx: RecommendContext): string {
   if (ctx.orderedSkuIds.includes(candidate.skuId)) return '最近买过'
+  if (ctx.preferences && ctx.preferences.favoriteCategories.includes(candidate.category)) {
+    return '合你口味'
+  }
   const top = topCategoryOf(ctx.categoryWeights)
   if (top !== null && top === candidate.shopCategory) {
     return `你常看${CATEGORY_LABEL[top] ?? top}`

@@ -58,6 +58,20 @@
 
     <!-- 备注 / 餐具 -->
     <van-cell-group inset title="订单备注">
+      <!-- v4.1 P2：口味偏好快捷 chips（一键追加/移除，不覆盖手输内容） -->
+      <div v-if="preferenceTags.length > 0" class="settle-page__remark-tags">
+        <span class="settle-page__remark-tags-label">我的口味</span>
+        <span
+          v-for="tag in preferenceTags"
+          :key="tag"
+          class="settle-page__remark-tag"
+          :class="{ 'settle-page__remark-tag--added': remark.includes(tag) }"
+          role="button"
+          @click="toggleRemarkTag(tag)"
+        >
+          {{ tag }}
+        </span>
+      </div>
       <van-field
         v-model="remark"
         type="textarea"
@@ -201,6 +215,8 @@ import { useMembershipStore } from '@/store/membership'
 import { errorMessage } from '@/utils/error'
 import { calcTotalWithMemberFee, recommendAddOns } from '@/utils/pricing'
 import { bestCouponFor, ownedCouponsOf } from '@/utils/coupon'
+import { remarkTagsOf } from '@/utils/preference'
+import { usePreferenceStore } from '@/store/preference'
 import { formatCents } from '@/utils/format'
 import {
   AddonShelf,
@@ -218,6 +234,7 @@ import type { QuoteRequest } from '@/types/order'
 const router = useRouter()
 const cart = useCartStore()
 const historyStore = useHistoryStore()
+const preferenceStore = usePreferenceStore()
 const groupStore = useGroupStore()
 
 // ---------- 拼单结算（三期批次 C：?groupRoom= 参数 → 合并房间行带入结算） ----------
@@ -333,6 +350,20 @@ watch(
 
 // ---------- 本地字段（后端暂无对应字段，仅本地保存，不随单提交） ----------
 const remark = ref('')
+
+// ---------- v4.1 P2：口味偏好快捷 chips（一键追加/移除，仍可手填） ----------
+const preferenceTags = computed(() => remarkTagsOf(preferenceStore.preferences))
+
+function toggleRemarkTag(tag: string): void {
+  const current = remark.value
+  if (current.includes(tag)) {
+    remark.value = current
+      .replace(new RegExp(`[,，]?\\s*${tag}`, 'g'), '')
+      .trim()
+  } else {
+    remark.value = current.trim() ? `${current.trim()}，${tag}` : tag
+  }
+}
 const cutlery = ref(1)
 
 // ---------- 报价 + 提交 ----------
@@ -543,6 +574,34 @@ async function onSubmit(): Promise<void> {
 
   &__cell-title {
     font-weight: var(--app-font-weight-medium);
+  }
+
+  // v4.1 P2：口味偏好快捷 chips
+  &__remark-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding: var(--app-space-2) var(--app-space-4);
+  }
+
+  &__remark-tags-label {
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+
+  &__remark-tag {
+    padding: 3px 12px;
+    border-radius: var(--app-radius-xl);
+    color: var(--app-color-text-2);
+    font-size: var(--app-font-xs);
+    background: var(--app-color-bg-page);
+    cursor: pointer;
+
+    &--added {
+      color: #fff;
+      background: linear-gradient(90deg, var(--app-color-primary), var(--app-color-warning));
+    }
   }
 
   &__line-value {
