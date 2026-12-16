@@ -19,14 +19,19 @@ export function setupGuards(router: Router): void {
     const userStore = useUserStore()
 
     /** 当前身份默认首页（按 principal 分流） */
-    const homePathOf = (): string => (userStore.isShop ? '/admin/orders' : '/student/home')
+    const homePathOf = (): string => {
+      if (userStore.isShop) return '/admin/orders'
+      if (userStore.isRider) return '/rider'
+      return '/student/home'
+    }
 
     // 已登录访问登录页 → 按身份回跳：redirect 与本端一致才采用，跨端回落到本端首页
     if (to.path === '/login' && token) {
       const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : ''
       const sameZone =
         (userStore.isShop && redirect.startsWith('/admin')) ||
-        (!userStore.isShop && redirect.startsWith('/student'))
+        (userStore.isRider && redirect.startsWith('/rider')) ||
+        (!userStore.isShop && !userStore.isRider && redirect.startsWith('/student'))
       return { path: sameZone ? redirect : homePathOf() }
     }
 
@@ -50,6 +55,13 @@ export function setupGuards(router: Router): void {
       showToast('请使用商家账号登录')
       userStore.clear()
       return { path: '/login', query: { redirect: '/admin/orders' } }
+    }
+
+    // 身份校验：骑手端区域仅骑手账号（四期 A）
+    if (to.meta.requiresRider && !userStore.isRider) {
+      showToast('请使用骑手账号登录')
+      userStore.clear()
+      return { path: '/login', query: { redirect: '/rider' } }
     }
 
     return true

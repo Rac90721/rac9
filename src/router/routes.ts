@@ -185,12 +185,19 @@ export const routes: RouteRecordRaw[] = [
     redirect: '/admin/orders',
   },
 
-  // 骑手端（占位）
+  // 骑手端（四期 A：任务大厅 + 收入统计，真实后端 rider 域）
   {
     path: '/rider',
-    name: 'RiderPlaceholder',
-    component: () => import('@/pages/Placeholder.vue'),
-    meta: { title: '骑手端' },
+    component: () => import('@/layouts/RiderLayout.vue'),
+    meta: { requiresRider: true },
+    children: [
+      {
+        path: '',
+        name: 'RiderHome',
+        component: () => import('@/pages/rider/index.vue'),
+        meta: { requiresRider: true, title: '骑手工作台' },
+      },
+    ],
   },
 
   // 运营端（占位）

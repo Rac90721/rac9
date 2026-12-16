@@ -45,6 +45,11 @@ export const API = {
   debugMockSuccess: (paymentId: number) => `/debug/payments/${paymentId}/mock-success`,
   orderTracking: (orderId: number) => `/orders/${orderId}/tracking`,
   orderAfterSales: (orderId: number) => `/orders/${orderId}/after-sales`,
+  // 骑手端（四期 A：真实后端 rider 域）
+  RIDER_TASKS: '/rider/tasks',
+  riderTask: (taskId: number) => `/rider/tasks/${taskId}`,
+  riderTaskActions: (taskId: number) => `/rider/tasks/${taskId}/actions`,
+  riderTaskLocations: (taskId: number) => `/rider/tasks/${taskId}/locations`,
   // 搜索（V4 真实端点；批次 1 接入）
   SEARCH_PRODUCTS: '/search/products',
   SEARCH_HOT: '/search/hot',

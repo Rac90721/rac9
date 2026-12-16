@@ -7,10 +7,11 @@
     </div>
 
     <div class="login-page__form">
-      <!-- 身份切换：学生 / 商家（批次 B-1） -->
+      <!-- 身份切换：学生 / 商家 / 骑手（批次 B-1 + 四期 A） -->
       <van-tabs v-model:active="loginMode" shrink background="transparent" class="login-page__tabs">
         <van-tab title="学生登录" />
         <van-tab title="商家登录" />
+        <van-tab title="骑手登录" />
       </van-tabs>
 
       <!-- ============ 学生模式 ============ -->
@@ -71,7 +72,7 @@
       </template>
 
       <!-- ============ 商家模式 ============ -->
-      <template v-else>
+      <template v-else-if="loginMode === 1">
         <van-field
           v-model="shopUserId"
           type="digit"
@@ -90,6 +91,29 @@
         />
         <p class="login-page__hint">
           演示账号：ID <b>10</b>（二食堂店长）/ <b>11</b>（店员）/ <b>12</b>（一食堂）/ <b>13</b>（便利店）· 口令 <b>shop-{ID}-2026</b>（如 shop-10-2026）
+        </p>
+      </template>
+
+      <!-- ============ 骑手模式（四期 A：真实 RIDER 口令登录） ============ -->
+      <template v-else>
+        <van-field
+          v-model="riderUserId"
+          type="digit"
+          label="骑手账号"
+          placeholder="请输入骑手 ID"
+          clearable
+          class="login-page__field"
+        />
+        <van-field
+          v-model="password"
+          type="password"
+          label="口令"
+          placeholder="请输入登录口令"
+          class="login-page__field"
+          @keyup.enter="onLogin"
+        />
+        <p class="login-page__hint">
+          演示账号：骑手 <b>1~6</b>（Mock 口令 <b>rider-{ID}-2026</b>；真实联调用后端 seed 口令）
         </p>
       </template>
 
@@ -123,8 +147,11 @@
         <button v-if="loginMode === 0" class="login-page__quick-btn" type="button" @click="fillStudent">
           一键填入学生测试账号
         </button>
-        <button v-else class="login-page__quick-btn" type="button" @click="fillMerchant">
+        <button v-else-if="loginMode === 1" class="login-page__quick-btn" type="button" @click="fillMerchant">
           一键填入商家测试账号
+        </button>
+        <button v-else class="login-page__quick-btn" type="button" @click="fillRider">
+          一键填入骑手测试账号
         </button>
       </div>
 
@@ -151,12 +178,13 @@ const router = useRouter()
 const userStore = useUserStore()
 
 // ---------- 表单 ----------
-const loginMode = ref(0) // 0=学生 1=商家（批次 B-1）
+const loginMode = ref(0) // 0=学生 1=商家（批次 B-1） 2=骑手（四期 A）
 const activeMode = ref(0) // 学生：0=验证码 1=密码
 const phone = ref('')
 const smsCode = ref('')
 const password = ref('')
 const shopUserId = ref('')
+const riderUserId = ref('')
 const agreed = ref(false)
 const submitting = ref(false)
 
@@ -211,6 +239,41 @@ async function onLogin(): Promise<void> {
         typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
           ? route.query.redirect
           : '/admin/orders'
+      void router.replace(redirect)
+    } catch (err) {
+      showToast(errorMessage(normalizeError(err)))
+    } finally {
+      submitting.value = false
+    }
+    return
+  }
+
+  // 骑手模式（四期 A：真实 RIDER 口令登录）
+  if (loginMode.value === 2) {
+    if (!/^\d+$/.test(riderUserId.value)) {
+      showToast('请输入骑手 ID')
+      return
+    }
+    if (password.value.length === 0) {
+      showToast('请输入登录口令')
+      return
+    }
+    submitting.value = true
+    try {
+      const ok = await userStore.login({
+        principal: 'RIDER',
+        userId: Number(riderUserId.value),
+        password: password.value,
+      })
+      if (!ok) {
+        showToast('登录异常，请重试')
+        return
+      }
+      showToast('登录成功')
+      const redirect =
+        typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+          ? route.query.redirect
+          : '/rider'
       void router.replace(redirect)
     } catch (err) {
       showToast(errorMessage(normalizeError(err)))
@@ -279,6 +342,12 @@ function fillMerchant(): void {
   shopUserId.value = '10'
   password.value = 'shop-10-2026'
   showToast('已填入商家账号（二食堂店长），直接点登录')
+}
+
+function fillRider(): void {
+  riderUserId.value = '1'
+  password.value = 'rider-1-2026'
+  showToast('已填入骑手账号（骑手 1 号），直接点登录')
 }
 
 // ---------- 协议链接 ----------

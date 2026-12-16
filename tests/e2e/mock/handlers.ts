@@ -111,6 +111,19 @@ export interface MockState {
     shop_reserved: number
     shop_status: string
   }>
+  /** 骑手任务（四期 A mock：真实形状；DELIVER 后联动学生 lastOrder 状态） */
+  riderTasks: Array<{
+    id: number
+    task_no: string
+    order_id: number
+    status: string
+    version: number
+    confirm_deadline: number
+    delivery_point_name: string
+    delivery_point_geo: string
+    shop_id: number
+    shop_name: string
+  }>
 }
 
 export function createMockState(): MockState {
@@ -150,6 +163,10 @@ export function createMockState(): MockState {
     shopSlots: [
       { campus_slot_id: 101, biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'), time_window: '11:00-11:30', campus_quota: 6, campus_reserved: 1, campus_status: 'OPEN', shop_slot_id: 201, shop_quota: 10, shop_reserved: 2, shop_status: 'OPEN' },
       { campus_slot_id: 102, biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'), time_window: '11:30-12:00', campus_quota: 6, campus_reserved: 0, campus_status: 'OPEN', shop_slot_id: 202, shop_quota: 10, shop_reserved: 0, shop_status: 'OPEN' },
+    ],
+    riderTasks: [
+      { id: 6001, task_no: 'TSKdemo6001', order_id: 900, status: 'ASSIGNED', version: 0, confirm_deadline: Date.now() + 120_000, delivery_point_name: '东区 3 栋南门', delivery_point_geo: '113.93642,22.54601', shop_id: 2, shop_name: '二食堂套餐窗口' },
+      { id: 6002, task_no: 'TSKdemo6002', order_id: 901, status: 'ACCEPTED', version: 1, confirm_deadline: Date.now() + 120_000, delivery_point_name: '北门交接区', delivery_point_geo: '113.9401,22.55132', shop_id: 1, shop_name: '第一食堂快餐' },
     ],
   }
 }
@@ -401,10 +418,15 @@ export function handle(
     // 按登录身份回发 principal（批次 B-1 商家端 + V6 登录分流演示必需）
     const req = (body ?? {}) as { principal?: string; userId?: number }
     const isShop = req.principal === 'SHOP'
+    const isRider = req.principal === 'RIDER'
     return {
-      token: isShop ? 'mock-token-shop-0010' : 'mock-token-dev-0001',
-      principal: isShop ? 'SHOP' : 'STUDENT',
-      userId: isShop ? (req.userId ?? 10) : (req.userId ?? 1),
+      token: isShop
+        ? 'mock-token-shop-0010'
+        : isRider
+          ? 'mock-token-rider-0001'
+          : 'mock-token-dev-0001',
+      principal: isShop ? 'SHOP' : isRider ? 'RIDER' : 'STUDENT',
+      userId: isShop ? (req.userId ?? 10) : isRider ? (req.userId ?? 1) : (req.userId ?? 1),
     }
   }
   if (method === 'POST' && path === '/api/v1/auth/sms/send') {
@@ -749,6 +771,68 @@ export function handle(
         refunded_cents: 3400,
       },
     ]
+  }
+
+  // ---- 骑手域（四期 A：对齐真实后端 /rider/tasks 形状；动作推进真实状态机 + 学生端联动） ----
+  if (method === 'GET' && path === '/api/v1/rider/tasks') {
+    return {
+      tasks: state.riderTasks
+        .filter((t) => ['ASSIGNED', 'ACCEPTED', 'PICKED_UP'].includes(t.status))
+        .map((t) => ({
+          task_id: t.id,
+          task_no: t.task_no,
+          order_id: t.order_id,
+          status: t.status,
+          version: t.version,
+          confirm_deadline: t.confirm_deadline,
+          delivery_point_name: t.delivery_point_name,
+          delivery_point_geo: t.delivery_point_geo,
+          shop_id: t.shop_id,
+          shop_name: t.shop_name,
+        })),
+    }
+  }
+  if (method === 'GET' && /^\/api\/v1\/rider\/tasks\/\d+$/.test(path)) {
+    const taskId = Number(path.split('/').pop())
+    const task = state.riderTasks.find((t) => t.id === taskId)
+    if (!task) return undefined
+    return {
+      task_id: task.id,
+      task_no: task.task_no,
+      order_id: task.order_id,
+      status: task.status,
+      version: task.version,
+      assigned_at: Date.now() - 60_000,
+      accepted_at: task.status === 'ACCEPTED' || task.status === 'PICKED_UP' || task.status === 'DELIVERED' ? Date.now() - 30_000 : null,
+      picked_at: task.status === 'PICKED_UP' || task.status === 'DELIVERED' ? Date.now() - 15_000 : null,
+      delivered_at: task.status === 'DELIVERED' ? Date.now() : null,
+      confirm_deadline: task.confirm_deadline,
+      delivery_point_name: task.delivery_point_name,
+      delivery_point_geo: task.delivery_point_geo,
+      order_status: state.lastOrder && state.lastOrder.orderId === task.order_id ? state.lastOrder.status : 'PENDING_ACCEPT',
+    }
+  }
+  if (method === 'POST' && /^\/api\/v1\/rider\/tasks\/\d+\/actions$/.test(path)) {
+    const taskId = Number(path.split('/')[5])
+    const req = (body ?? {}) as { action?: string; expectedVersion?: number }
+    const task = state.riderTasks.find((t) => t.id === taskId)
+    if (!task) return undefined
+    if (req.expectedVersion !== undefined && req.expectedVersion !== task.version) return undefined
+    if (req.action === 'ACCEPT') task.status = 'ACCEPTED'
+    if (req.action === 'REJECT') task.status = 'CANCELLED'
+    if (req.action === 'PICKUP') task.status = 'PICKED_UP'
+    if (req.action === 'DELIVER') {
+      task.status = 'DELIVERED'
+      // 学生端联动：演示订单送达 → 学生 tracking/详情自然终态
+      if (state.lastOrder && state.lastOrder.orderId === task.order_id) {
+        state.lastOrder.status = 'DELIVERED'
+      }
+    }
+    task.version += 1
+    return { taskId, status: task.status }
+  }
+  if (method === 'POST' && /^\/api\/v1\/rider\/tasks\/\d+\/locations$/.test(path)) {
+    return { accepted: true }
   }
 
   return undefined

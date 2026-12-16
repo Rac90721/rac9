@@ -71,6 +71,10 @@ export const useUserStore = defineStore('user', () => {
     () => userInfo.value !== null && userInfo.value.principal === Principal.SHOP,
   )
 
+  const isRider = computed(
+    () => userInfo.value !== null && userInfo.value.principal === Principal.RIDER,
+  )
+
   /** 登录成功后写入会话（token + userInfo 双持久化） */
   function applySession(result: { token: string; principal: string; userId: number }): void {
     setToken(result.token)
@@ -103,5 +107,5 @@ export const useUserStore = defineStore('user', () => {
     writeUserInfo(null)
   }
 
-  return { token, userInfo, isLoggedIn, isStudent, isShop, applySession, login, clear }
+  return { token, userInfo, isLoggedIn, isStudent, isShop, isRider, applySession, login, clear }
 })

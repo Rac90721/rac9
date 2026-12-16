@@ -139,3 +139,90 @@ describe('mock handlers：G2 契约', () => {
     expect(result.url).toMatch(/^https?:\/\//)
   })
 })
+
+describe('mock handlers：骑手域契约（四期 A）', () => {
+  let state: MockState
+
+  beforeEach(() => {
+    state = createMockState()
+  })
+
+  it('任务列表仅返回活动任务（ASSIGNED/ACCEPTED/PICKED_UP）', () => {
+    const result = handle('GET', '/api/v1/rider/tasks', {}, undefined, state) as {
+      tasks: Array<{ task_id: number; status: string }>
+    }
+    expect(result.tasks.length).toBe(2)
+    expect(result.tasks.every((t) => ['ASSIGNED', 'ACCEPTED', 'PICKED_UP'].includes(t.status))).toBe(true)
+  })
+
+  it('动作状态机：ACCEPT→ACCEPTED、PICKUP→PICKED_UP、DELIVER→DELIVERED 且版本递增', () => {
+    const accept = handle(
+      'POST',
+      '/api/v1/rider/tasks/6001/actions',
+      {},
+      { action: 'ACCEPT', expectedVersion: 0 },
+      state,
+    ) as { taskId: number; status: string }
+    expect(accept.status).toBe('ACCEPTED')
+
+    const pickup = handle(
+      'POST',
+      '/api/v1/rider/tasks/6001/actions',
+      {},
+      { action: 'PICKUP', expectedVersion: 1, pickupCode: '48291357' },
+      state,
+    ) as { status: string }
+    expect(pickup.status).toBe('PICKED_UP')
+
+    const deliver = handle(
+      'POST',
+      '/api/v1/rider/tasks/6001/actions',
+      {},
+      { action: 'DELIVER', expectedVersion: 2, recvCode: '48291357' },
+      state,
+    ) as { status: string }
+    expect(deliver.status).toBe('DELIVERED')
+  })
+
+  it('乐观锁：expectedVersion 不匹配动作被拒绝', () => {
+    const result = handle(
+      'POST',
+      '/api/v1/rider/tasks/6002/actions',
+      {},
+      { action: 'PICKUP', expectedVersion: 99 },
+      state,
+    )
+    expect(result).toBeUndefined()
+  })
+
+  it('送达联动：骑手 DELIVER 后学生演示订单终态 DELIVERED', () => {
+    state.lastOrder = {
+      orderId: 900,
+      orderNo: 'ORDdemo900',
+      status: 'DELIVERING',
+      shopId: 2,
+      takeType: 'DELIVERY',
+      createdAt: '2026-12-16T10:00:00',
+      riderStartedAt: Date.now() - 30_000,
+    }
+    handle(
+      'POST',
+      '/api/v1/rider/tasks/6001/actions',
+      {},
+      { action: 'DELIVER', recvCode: '48291357', expectedVersion: 0 },
+      state,
+    )
+    expect(state.lastOrder?.status).toBe('DELIVERED')
+  })
+
+  it('位置上报返回 accepted', () => {
+    const result = handle(
+      'POST',
+      '/api/v1/rider/tasks/6001/locations',
+      {},
+      { taskVersion: 1, seq: 2, sampledAt: Date.now(), lng: 113.9352, lat: 22.5489 },
+      state,
+    ) as { accepted: boolean }
+    expect(result.accepted).toBe(true)
+  })
+})
