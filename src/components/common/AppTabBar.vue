@@ -31,6 +31,11 @@
         </g>
       </svg>
       <span class="app-tabbar__label">{{ tab.text }}</span>
+      <!-- 消息未读红点（四期 B：我的 Tab 角标） -->
+      <span
+        v-if="tab.key === 'mine' && messageStore.unreadCount > 0"
+        class="app-tabbar__dot"
+      />
     </router-link>
     <!-- iPhone 安全区占位 -->
     <div class="app-tabbar__safe" />
@@ -39,6 +44,9 @@
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
+import { useMessageStore } from '@/store/message'
+
+const messageStore = useMessageStore()
 
 interface TabDef {
   key: 'home' | 'coupon' | 'order' | 'mine'
@@ -74,6 +82,7 @@ function isActive(path: string): boolean {
   padding-bottom: var(--app-safe-bottom);
 
   &__item {
+    position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
@@ -103,6 +112,17 @@ function isActive(path: string): boolean {
   &__label {
     font-size: var(--app-font-xs);
     line-height: 1;
+  }
+
+  &__dot {
+    position: absolute;
+    top: 7px;
+    left: calc(50% + 12px);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--app-color-price);
+    box-shadow: 0 0 0 2px var(--app-color-bg-card);
   }
 }
 </style>

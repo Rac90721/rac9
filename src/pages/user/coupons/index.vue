@@ -63,10 +63,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import dayjs from 'dayjs'
 import { showToast } from 'vant'
 import { claimCoupon, getCoupons } from '@/api/coupon'
+import { useMessageStore } from '@/store/message'
 import { EmptyState, LoadingSkeleton, Money } from '@/components'
 import type { Coupon } from '@/types/coupon'
+
+const messageStore = useMessageStore()
 
 const router = useRouter()
 
@@ -80,8 +84,27 @@ async function loadCoupons(): Promise<void> {
   try {
     const result = await getCoupons()
     coupons.value = result.coupons
+    detectExpiringCoupons(result.coupons)
   } finally {
     loading.value = false
+  }
+}
+
+// ---------- 四期 B：券到期提醒 → 消息中心（≤3 天到期，按券 id 去重） ----------
+function detectExpiringCoupons(list: Coupon[]): void {
+  const now = dayjs().startOf('day')
+  for (const coupon of list) {
+    if (coupon.status !== 'OWNED') continue
+    const expire = dayjs(coupon.expireDate)
+    const daysLeft = expire.diff(now, 'day')
+    if (daysLeft < 0 || daysLeft > 3) continue
+    messageStore.push({
+      type: 'coupon',
+      title: '优惠券即将到期',
+      body: `「${coupon.name}」${daysLeft === 0 ? '今天' : `${daysLeft} 天后`}到期，记得使用`,
+      link: '/student/user/coupons',
+      dedupeKey: `coupon-expire-${coupon.id}-${coupon.expireDate}`,
+    })
   }
 }
 

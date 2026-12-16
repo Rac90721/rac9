@@ -835,5 +835,10 @@ export function handle(
     return { accepted: true }
   }
 
+  // ---- 催单（四期 B：演示级，欠债 #17） ----
+  if (method === 'POST' && /^\/api\/v1\/orders\/\d+\/urge$/.test(path)) {
+    return { urged: true }
+  }
+
   return undefined
 }

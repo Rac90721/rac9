@@ -60,11 +60,13 @@ import { cancelOrder, getOrderList } from '@/api/order'
 import { usePolling } from '@/hooks/usePolling'
 import { useReorder } from '@/hooks/useReorder'
 import { useShopStore } from '@/store/shop'
-import { isOrderActive, type OrderActionKey } from '@/constants/enums'
+import { isOrderActive, orderStatusTextOf, type OrderActionKey } from '@/constants/enums'
+import { useMessageStore } from '@/store/message'
 import { EmptyState, LoadingSkeleton, OrderCard } from '@/components'
 import type { OrderListItem } from '@/types/order'
 
 const router = useRouter()
+const messageStore = useMessageStore()
 const shopStore = useShopStore()
 
 // ---------- tab ----------
@@ -161,6 +163,31 @@ async function loadMore(): Promise<void> {
   } finally {
     listLoading.value = false
   }
+  detectOrderChanges()
+}
+
+// ---------- 四期 B：订单状态变化 → 消息中心通知（轮询感知 + 去重；接口欠债 #16） ----------
+const prevStatusMap = ref<Record<number, string>>({})
+
+function detectOrderChanges(): void {
+  const all = [...serverItems.value, ...activeAll.value]
+  const next: Record<number, string> = { ...prevStatusMap.value }
+  let changed = false
+  for (const order of all) {
+    const prev = prevStatusMap.value[order.id]
+    if (prev !== undefined && prev !== order.status) {
+      messageStore.push({
+        type: 'order',
+        title: '订单状态更新',
+        body: `订单 ${order.orderNo} 已更新为「${orderStatusTextOf(order.status)}」`,
+        link: `/student/order-detail/${order.id}`,
+        dedupeKey: `order-${order.id}-${order.status}`,
+      })
+      changed = true
+    }
+    next[order.id] = order.status
+  }
+  if (changed) prevStatusMap.value = next
 }
 
 function onTabChange(): void {

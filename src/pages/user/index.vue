@@ -69,6 +69,11 @@
     <!-- 我的服务 -->
     <van-cell-group inset title="我的服务" class="user-page__group">
       <van-cell title="我的订单" icon="orders-o" is-link @click="goOrders" />
+      <van-cell title="消息中心" icon="chat-o" is-link @click="goMessages">
+        <template #value>
+          <van-badge v-if="messageStore.unreadCount > 0" :content="messageStore.unreadCount" max="99" />
+        </template>
+      </van-cell>
       <van-cell title="联系客服" icon="service-o" is-link @click="onContact" />
       <van-cell title="帮助与反馈" icon="question-o" is-link @click="onContact" />
     </van-cell-group>
@@ -97,7 +102,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { useUserStore } from '@/store/user'
@@ -105,9 +110,16 @@ import { useCartStore } from '@/store/cart'
 import { useMembershipStore } from '@/store/membership'
 import { useRequest } from '@/api/useRequest'
 import { getSupportInfo } from '@/api/support'
+import { useMessageStore } from '@/store/message'
 
 const router = useRouter()
 const userStore = useUserStore()
+const messageStore = useMessageStore()
+
+// 进入个人中心即装载消息（红点角标数据源）
+onMounted(() => {
+  messageStore.loadForCurrentUser()
+})
 const cart = useCartStore()
 const membership = useMembershipStore()
 
@@ -141,6 +153,10 @@ function comingSoon(name: string): void {
 
 function goOrders(): void {
   void router.push('/student/orders')
+}
+
+function goMessages(): void {
+  void router.push('/student/message-center')
 }
 
 function goGroupHistory(): void {

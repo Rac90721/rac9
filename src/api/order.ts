@@ -47,6 +47,15 @@ export function getOrderDetail(orderId: number, options?: RequestOptions): Promi
   return get<OrderDetail>(API.orderDetail(orderId), undefined, options)
 }
 
+/**
+ * POST /orders/{id}/urge：催单（四期 B）。
+ * ⚠️ 后端暂无催单端点 → 演示级 mock（前端 5 分钟节流 + Toast）。
+ * TODO（欠债 #17）：后端实现后替换（建议幂等：同单 5 分钟内重复返回 429/幂等成功）。
+ */
+export function urgeOrder(orderId: number, options?: RequestOptions): Promise<{ urged: boolean }> {
+  return post<{ urged: boolean }>(API.orderUrge(orderId), undefined, options)
+}
+
 /** POST /orders/{id}/cancel：取消订单（仅 PENDING_PAYMENT / PENDING_ACCEPT） */
 export function cancelOrder(
   orderId: number,

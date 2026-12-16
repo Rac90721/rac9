@@ -113,6 +113,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '个人中心' },
       },
       {
+        // 四期 B：消息中心
+        path: 'message-center',
+        name: 'StudentMessageCenter',
+        component: () => import('@/pages/student/message-center/index.vue'),
+        meta: { title: '消息中心' },
+      },
+      {
         path: 'user/address-list',
         name: 'StudentAddressList',
         component: () => import('@/pages/user/address-list/index.vue'),

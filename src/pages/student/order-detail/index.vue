@@ -21,6 +21,17 @@
         </div>
       </div>
 
+      <!-- 四期 B：准时宝/超时赔付提示 -->
+      <van-notice-bar
+        v-if="isPromiseLate"
+        left-icon="warning-o"
+        :scrollable="false"
+        wrapable
+        text="已超承诺送达时间，可申请超时赔付（演示口径：进入订单售后选择「超时赔付」）"
+        background="var(--app-color-warning-soft, rgba(245,158,11,.12))"
+        color="var(--app-color-warning)"
+      />
+
       <!-- 配送信息 + 收货码 -->
       <van-cell-group inset title="配送信息">
         <van-cell title="交付点" :value="detail.order.deliveryPointName" />
@@ -70,23 +81,38 @@
         </van-cell>
       </van-cell-group>
 
-      <!-- 售后进度（V3 afterSales：学生端可见处理进度） -->
+      <!-- 售后进度（V3 afterSales；四期 B：工单进度时间轴） -->
       <van-cell-group v-if="(detail.afterSales ?? []).length > 0" inset title="售后进度">
-        <van-cell
+        <div
           v-for="sale in detail.afterSales ?? []"
           :key="sale.id"
-          :title="`${afterSaleTypeTextOf(sale.type)} · ${afterSaleStatusText(sale.status)}`"
-          :label="`${sale.reason ?? ''} ${formatTime(sale.createdAt)}`"
+          class="order-detail__sale"
         >
-          <template #value>
+          <div class="order-detail__sale-head">
+            <span class="order-detail__sale-type">{{ afterSaleTypeTextOf(sale.type) }}</span>
+            <span class="order-detail__sale-status">{{ afterSaleStatusText(sale.status) }}</span>
+          </div>
+          <div class="order-detail__sale-steps">
+            <div
+              v-for="(step, index) in afterSaleStepsOf(sale.status)"
+              :key="step.key"
+              class="order-detail__sale-step"
+              :class="{ 'order-detail__sale-step--done': step.done, 'order-detail__sale-step--last': index === afterSaleStepsOf(sale.status).length - 1 }"
+            >
+              <div class="order-detail__sale-dot" />
+              <div class="order-detail__sale-step-text">{{ step.text }}</div>
+            </div>
+          </div>
+          <div class="order-detail__sale-meta">
+            {{ sale.reason ?? '' }} · 提交于 {{ formatTime(sale.createdAt) }}
             <Money
               v-if="sale.proposedAmountCents !== null && sale.proposedAmountCents !== undefined"
               :cents="sale.proposedAmountCents"
               size="md"
               color="price"
             />
-          </template>
-        </van-cell>
+          </div>
+        </div>
       </van-cell-group>
 
       <!-- 退款信息（如有） -->
@@ -175,6 +201,15 @@
             去评价
           </van-button>
           <van-button
+            v-if="canUrge"
+            plain
+            round
+            class="order-detail__btn"
+            @click="onUrge"
+          >
+            催单
+          </van-button>
+          <van-button
             v-if="isFinished"
             :plain="isDelivered"
             :type="isDelivered ? 'default' : 'primary'"
@@ -196,7 +231,7 @@ import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
-import { cancelOrder, getOrderDetail } from '@/api/order'
+import { cancelOrder, getOrderDetail, urgeOrder } from '@/api/order'
 import { useCountdown } from '@/hooks/useCountdown'
 import { usePolling } from '@/hooks/usePolling'
 import { useReorder } from '@/hooks/useReorder'
@@ -238,6 +273,43 @@ const canCancel = computed(() => detail.value !== undefined && canCancelOrder(de
 const isFinished = computed(() => detail.value !== undefined && isOrderFinished(detail.value.order.status))
 const isDelivering = computed(() => detail.value?.order.status === 'DELIVERING')
 const isDelivered = computed(() => detail.value?.order.status === 'DELIVERED')
+
+// ---------- 四期 B：催单（防重复 5 分钟节流）+ 准时宝超时赔付 ----------
+const URGABLE_STATUSES = ['PENDING_ACCEPT', 'PREPARING', 'READY_FOR_PICKUP', 'DELIVERING']
+const canUrge = computed(() => detail.value !== undefined && URGABLE_STATUSES.includes(detail.value.order.status))
+
+function urgeThrottleKey(orderId: number): string {
+  return `campus_delivery_urge_${orderId}`
+}
+
+async function onUrge(): Promise<void> {
+  const order = detail.value?.order
+  if (!order) return
+  const key = urgeThrottleKey(order.id)
+  const last = Number(localStorage.getItem(key) ?? 0)
+  if (Date.now() - last < 5 * 60 * 1000) {
+    showToast('已催过单啦，请耐心等待（5 分钟内不可重复催单）')
+    return
+  }
+  try {
+    await urgeOrder(order.id, { silent: true })
+    localStorage.setItem(key, String(Date.now()))
+    showToast('已催单，商家会尽快处理')
+  } catch {
+    // 错误已由请求层 Toast
+  }
+}
+
+/** 超时判定：已过承诺送达窗且订单未完成（演示赔付口径） */
+const isPromiseLate = computed(() => {
+  const order = detail.value?.order
+  if (!order?.promiseWindow || isFinished.value) return false
+  const [hh, mm] = order.promiseWindow.split('-')[1]?.split(':').map(Number) ?? []
+  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return false
+  const end = new Date()
+  end.setHours(hh, mm, 0, 0)
+  return Date.now() > end.getTime()
+})
 
 // ---------- 为你推荐（批次 4：V5 个性化推荐；空/失败整块隐藏，静默不打扰） ----------
 const { data: recommendData, run: recommendRun } = useRequest(getRecommendations, { manual: true })
@@ -303,6 +375,18 @@ const AFTER_SALE_STATUS_TEXT: Record<string, string> = {
 }
 function afterSaleStatusText(status: string): string {
   return AFTER_SALE_STATUS_TEXT[status] ?? status
+}
+
+/** 四期 B：售后工单进度时间轴（状态 → 步骤点亮） */
+function afterSaleStepsOf(status: string): Array<{ key: string; text: string; done: boolean }> {
+  const step = ['OPEN', 'PROPOSED', 'RESOLVED_REFUND', 'RESOLVED_TERMINATE', 'REJECTED'].indexOf(status)
+  const done = Math.max(step, 0)
+  const steps = [
+    { key: 'submit', text: '提交申请' },
+    { key: 'process', text: '客服处理' },
+    { key: 'done', text: '处理完成' },
+  ]
+  return steps.map((s, index) => ({ ...s, done: status === 'REJECTED' ? index === 0 : index <= done }))
 }
 
 // ---------- 操作 ----------
@@ -466,6 +550,79 @@ function goBack(): void {
 
   &__btn {
     margin-left: var(--app-space-2);
+  }
+
+  // 四期 B：售后工单时间轴
+  &__sale {
+    padding: var(--app-space-3) var(--app-space-4);
+    border-bottom: 1px dashed var(--app-color-border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  &__sale-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--app-space-2);
+  }
+
+  &__sale-type {
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-md);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__sale-status {
+    padding: 1px 10px;
+    border-radius: var(--app-radius-xl);
+    color: #fff;
+    font-size: var(--app-font-xs);
+    background: var(--app-color-primary);
+  }
+
+  &__sale-steps {
+    display: flex;
+    margin-bottom: var(--app-space-2);
+  }
+
+  &__sale-step {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    position: relative;
+  }
+
+  &__sale-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--app-color-border);
+  }
+
+  &__sale-step--done &__sale-dot {
+    background: var(--app-color-primary);
+  }
+
+  &__sale-step-text {
+    margin-left: 4px;
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+    white-space: nowrap;
+  }
+
+  &__sale-step--done &__sale-step-text {
+    color: var(--app-color-primary);
+  }
+
+  &__sale-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
   }
 }
 </style>

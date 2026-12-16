@@ -14,11 +14,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import AppTabBar from '@/components/common/AppTabBar.vue'
+import { useMessageStore } from '@/store/message'
 
 const route = useRoute()
+const messageStore = useMessageStore()
+
+// 四期 B：进入学生区即装载消息（TabBar 未读红点数据源）
+onMounted(() => {
+  messageStore.loadForCurrentUser()
+})
 
 /** TabBar 仅在四个主页显示 */
 const TAB_PATHS = ['/student/home', '/student/coupons-center', '/student/orders', '/student/user']

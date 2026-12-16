@@ -41,6 +41,7 @@ export const API = {
   ORDERS: '/orders',
   orderDetail: (orderId: number) => `/orders/${orderId}`,
   orderCancel: (orderId: number) => `/orders/${orderId}/cancel`,
+  orderUrge: (orderId: number) => `/orders/${orderId}/urge`,
   orderPayments: (orderId: number) => `/orders/${orderId}/payments`,
   debugMockSuccess: (paymentId: number) => `/debug/payments/${paymentId}/mock-success`,
   orderTracking: (orderId: number) => `/orders/${orderId}/tracking`,

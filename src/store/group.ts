@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useUserStore } from '@/store/user'
+import { useMessageStore } from '@/store/message'
 import { usePolling } from '@/hooks/usePolling'
 import {
   checkJoin,
@@ -228,6 +229,14 @@ export const useGroupStore = defineStore('group', () => {
     if (!check.alreadyMember) {
       found.members.push({ userId: me.userId, nickname: me.nickname, joinedAt: new Date().toISOString(), isLeader: false })
       bump(found)
+      // 四期 B：拼单邀请/加入通知 → 发起人消息中心（跨用户写入 + 去重）
+      useMessageStore().pushTo(found.leaderId, {
+        type: 'group',
+        title: '拼单有新成员',
+        body: `${me.nickname} 加入了你的拼单房间 ${found.roomId}`,
+        link: `/student/group/${found.roomId}`,
+        dedupeKey: `group-${found.roomId}-${me.userId}`,
+      })
     }
     return { ok: true }
   }
