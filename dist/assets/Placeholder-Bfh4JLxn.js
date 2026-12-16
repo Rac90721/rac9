@@ -1,0 +1,1 @@
+import{d as e,o as t,i as r}from"./index-B_BMOgKy.js";/* empty css              */import{E as n}from"./index-cIm3NFjV.js";import"./use-id-CTrUGXjc.js";const d=e({__name:"Placeholder",setup(p){return(a,c)=>{const o=n;return t(),r(o,{description:"建设中，敬请期待"})}}});export{d as default};

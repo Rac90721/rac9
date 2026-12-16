@@ -18,25 +18,24 @@ export function setupGuards(router: Router): void {
     const token = getToken()
     const userStore = useUserStore()
 
-    /** 当前身份默认首页（按 principal 分流） */
-    const homePathOf = (): string => {
-      if (userStore.isShop) return '/admin/orders'
-      if (userStore.isRider) return '/rider'
-      return '/student/home'
-    }
-
-    // 已登录访问登录页 → 按身份回跳：redirect 与本端一致才采用，跨端回落到本端首页
+    // 已登录访问登录页 → 放行：登录页显示「当前身份 + 切换账号」横幅
+    // （v4.1 修复：旧会话残留时用户必须能在登录页主动切换身份，
+    //   否则被直接弹回本端首页，商家/骑手将永远无法登录——「总跳到学生端」根因）
     if (to.path === '/login' && token) {
-      const redirect = typeof to.query.redirect === 'string' ? to.query.redirect : ''
-      const sameZone =
-        (userStore.isShop && redirect.startsWith('/admin')) ||
-        (userStore.isRider && redirect.startsWith('/rider')) ||
-        (!userStore.isShop && !userStore.isRider && redirect.startsWith('/student'))
-      return { path: sameZone ? redirect : homePathOf() }
+      return true
     }
 
-    // 白名单放行（游客可浏览）
-    if (to.meta.public) return true
+    // 白名单放行（游客可浏览）；但已登录的其他端身份不得串入学生端公开页
+    // （v4.1 修复：首页/搜索/档口为 public，商家/骑手会话直接访问会停留在学生端——与
+    //  「跨端不串端」口径冲突，先于白名单拦截并回登录）
+    if (to.meta.public) {
+      if (token && !userStore.isStudent && to.path.startsWith('/student')) {
+        showToast('请使用学生账号访问')
+        userStore.clear()
+        return { path: '/login', query: { redirect: '/student/home' } }
+      }
+      return true
+    }
 
     // 未登录 → 登录页 + 回跳地址
     if (!token) {

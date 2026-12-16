@@ -7,6 +7,16 @@
     </div>
 
     <div class="login-page__form">
+      <!-- v4.1 修复：已登录横幅 + 切换账号（旧会话残留时可在此主动换身份，不再被守卫弹回本端） -->
+      <div v-if="userStore.isLoggedIn" class="login-page__session-banner">
+        <span class="login-page__session-text">
+          当前身份：{{ currentIdentityText }}（ID {{ userStore.userInfo?.userId }}）
+        </span>
+        <button class="login-page__session-switch" type="button" @click="onSwitchAccount">
+          切换账号
+        </button>
+      </div>
+
       <!-- 身份切换：学生 / 商家 / 骑手（批次 B-1 + 四期 A） -->
       <van-tabs v-model:active="loginMode" shrink background="transparent" class="login-page__tabs">
         <van-tab title="学生登录" />
@@ -168,7 +178,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { postSmsCode } from '@/api/auth'
+import { deleteSession, postSmsCode } from '@/api/auth'
 import { useCountdown } from '@/hooks/useCountdown'
 import { useUserStore } from '@/store/user'
 import { errorMessage, normalizeError } from '@/utils/error'
@@ -190,6 +200,22 @@ const submitting = ref(false)
 
 const phoneInvalid = computed(() => !/^1\d{10}$/.test(phone.value))
 
+// ---------- v4.1 修复：已登录横幅 / 切换账号 ----------
+const IDENTITY_TEXT: Record<string, string> = { STUDENT: '学生', SHOP: '商家', RIDER: '骑手', OPS: '运营' }
+const currentIdentityText = computed(
+  () => IDENTITY_TEXT[userStore.userInfo?.principal ?? ''] ?? '未知身份',
+)
+
+async function onSwitchAccount(): Promise<void> {
+  try {
+    await deleteSession({ silent: true })
+  } catch {
+    // 401 亦清本地（登出为客户端清理语义）
+  }
+  userStore.clear()
+  showToast('已退出，可登录其他账号')
+}
+
 // ---------- 验证码 60s 倒计时（复用 useCountdown：deadline = 发送成功时刻 + 60s） ----------
 const smsDeadline = ref<number | null>(null)
 const { remainingMs } = useCountdown(smsDeadline)
@@ -209,9 +235,11 @@ async function onSendSms(): Promise<void> {
   }
 }
 
-// ---------- 登录（学生/商家双模式） ----------
+// ---------- 登录（学生/商家/骑手三模式） ----------
 async function onLogin(): Promise<void> {
   if (submitting.value) return
+  // v4.1 修复：登录前清残留会话（旧 token/userInfo 不干扰新身份写入与守卫分流）
+  if (userStore.isLoggedIn) userStore.clear()
 
   // 商家模式校验
   if (loginMode.value === 1) {
@@ -396,6 +424,32 @@ function onAgreement(name: string): void {
     margin: var(--app-space-1) 0 0;
     color: var(--app-color-text-3);
     font-size: var(--app-font-sm);
+  }
+
+  // v4.1 修复：已登录横幅 + 切换账号
+  &__session-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--app-space-3) var(--app-space-4);
+    margin-top: var(--app-space-4);
+    border-radius: var(--app-radius-lg);
+    color: var(--app-color-primary-deep);
+    background: var(--app-color-primary-soft);
+  }
+
+  &__session-text {
+    font-size: var(--app-font-sm);
+  }
+
+  &__session-switch {
+    padding: 4px 12px;
+    border: 1px solid var(--app-color-primary);
+    border-radius: var(--app-radius-xl);
+    color: var(--app-color-primary);
+    font-size: var(--app-font-xs);
+    background: transparent;
+    cursor: pointer;
   }
 
   &__tabs {
