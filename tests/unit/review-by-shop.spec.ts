@@ -94,7 +94,7 @@ describe('v7 评价按店：56 家店全量契约', () => {
     }
   })
 
-  it('F-09：首条评价首图 = 该条 dish 对应的本地 gen-* 图；服务型评价仍用通用晒图', () => {
+  it('F-09/R3：评价配图与本店 dish 对齐 gen-*（首/次条首图），服务型次图仍通用晒图', () => {
     for (const shop of shops) {
       const result = reviewsOf(shop.id)
       const first = result.reviews[0]!
@@ -102,10 +102,15 @@ describe('v7 评价按店：56 家店全量契约', () => {
       const art = resolveDishArt(first.dish, shop.kind)
       expect(first.images[0]!.url, `${shop.id} 首图应命中 gen-${art}`).toContain(`gen-${art}`)
       expect(first.images[0]!.url).not.toMatch(/misc\/review|dish-[345]|guess-|shop-/)
-      // 服务型评价（第 2 条）用通用晒图（非菜品图）
+      // 服务型评价（第 2 条）首图同样对齐 dish gen-*，次图为通用晒图
       const service = result.reviews[1]!
       expect(service.images.length).toBe(2)
-      for (const img of service.images) expect(img.url).not.toContain('gen-')
+      expect(service.images[0]!.url, `${shop.id} 服务型首图应命中 gen-*`).toContain(
+        `gen-${resolveDishArt(service.dish, shop.kind)}`,
+      )
+      expect(service.images[1]!.url).not.toContain('gen-')
+      // 第 3 条（中评）无图
+      expect(result.reviews[2]!.images).toHaveLength(0)
     }
   })
 })

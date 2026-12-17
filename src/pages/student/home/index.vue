@@ -590,6 +590,15 @@ watch(keyword, () => {
 })
 
 onMounted(() => {
+  // v7 R3：游客从猜你喜欢被拦登录回跳 → 自动展开猜你喜欢（正常访问仍默认折叠）
+  try {
+    if (sessionStorage.getItem('rac9:expandGuess') === '1') {
+      sessionStorage.removeItem('rac9:expandGuess')
+      guessExpanded.value = true
+    }
+  } catch {
+    // 隐私模式禁用 sessionStorage：忽略，保持默认折叠
+  }
   void query()
   void loadGuess()
 })

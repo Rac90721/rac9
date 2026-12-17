@@ -327,10 +327,12 @@ describe('cs-bot v7 R2：用户实测文案纠偏（F-05/F-10/F-12/N-06/N-07）'
     }
     const cart = replyTo('配送费多少', baseCtx(), {}).reply.text
     expect(cart).toContain('配送 ¥2.00')
-    expect(cart).toContain('配送费按店铺收取')
+    expect(cart).toContain('配送费按所选店铺收取')
+    expect(cart).not.toContain('会员权益')
     const order = replyTo('配送费多少', feeCtx(), {}).reply.text
     expect(order).toContain('配送 ¥2.00')
-    expect(order).toContain('配送费按店铺收取')
+    expect(order).toContain('配送费按所选店铺收取')
+    expect(order).not.toContain('会员权益')
     const shopOnly = replyTo(
       '配送费多少',
       baseCtx({
@@ -349,7 +351,9 @@ describe('cs-bot v7 R2：用户实测文案纠偏（F-05/F-10/F-12/N-06/N-07）'
       {},
     ).reply.text
     expect(shopOnly).toContain('三食堂·老陈盖浇饭')
-    expect(shopOnly).toContain('配送费按店铺收取')
+    expect(shopOnly).toContain('配送费按所选店铺收取')
+    expect(shopOnly).toContain('暂无满额免配送费活动')
+    expect(shopOnly).not.toContain('会员权益')
     expect(shopOnly).not.toMatch(/满 ?¥?30 ?免配送费/)
   })
 

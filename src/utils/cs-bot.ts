@@ -403,8 +403,8 @@ function couponReply(ctx: CsContext): CsReply {
 
 function feeReply(ctx: CsContext): CsReply {
   const cart = ctx.cart
-  // v7 R2 F-05：与 /quotes 真实计价一致——配送费按店铺收取，无「满 ¥30 免配送费」规则
-  const feeNote = '配送费按店铺收取，暂无满额免配送费（会员权益以会员页为准）'
+  // v7 R2 F-05 / R3：与 /quotes 真实计价一致——配送费按店铺收取，无「满 ¥30 免配送费」规则
+  const feeNote = '配送费按所选店铺收取（常见 ¥2），结算页会明确列出；暂无满额免配送费活动'
   if (cart) {
     return {
       text: `本店 ${cart.shopName}：起送 ${moneyText(cart.minOrderCents)} / 打包 ${moneyText(cart.packingFeeCents)} / 配送 ${moneyText(cart.deliveryFeeCents)}；${feeNote}。`,

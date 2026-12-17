@@ -219,6 +219,12 @@ function onAddClick(item: GuessLikeItem, event: MouseEvent): void {
   // v7 R2 F-01：与档口页同口径——游客加购必须先登录（登录后回跳当前页，不静默写购物车）
   if (!getToken()) {
     showToast('请先登录')
+    // v7 R3：标记「回跳后自动展开猜你喜欢」，避免登录回来又得重新展开再点 +
+    try {
+      sessionStorage.setItem('rac9:expandGuess', '1')
+    } catch {
+      // 隐私模式禁用 sessionStorage：忽略标记，回跳保持默认折叠
+    }
     void router.push({ path: '/login', query: { redirect: route.fullPath } })
     return
   }

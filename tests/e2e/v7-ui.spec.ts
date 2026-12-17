@@ -174,12 +174,13 @@ test('R2 F-01/F-11：游客猜你喜欢加购被拦登录；登录后加购成�
   await page.getByRole('button', { name: '登录' }).click()
   await expect(page).not.toHaveURL(/\/login/)
   await expect(page.locator('.home__guess-toggle')).toBeVisible({ timeout: 10_000 })
-
-  // 登录后加购 → 首页悬浮购物车 FAB 出现（件数角标 + aria-label）
-  await page.locator('.home__guess-toggle').click()
+  // v7 R3：登录回跳后猜你喜欢自动展开（无需再手动点开）
+  await expect(page.locator('.home__guess-toggle')).toContainText('收起猜你喜欢')
   await expect
     .poll(async () => page.locator('.guess-like__card').count(), { timeout: 10_000 })
     .toBeGreaterThanOrEqual(6)
+
+  // 登录后加购 → 首页悬浮购物车 FAB 出现（件数角标 + aria-label）
   await page.locator('.guess-like__add:not([disabled])').first().click()
   const fab = page.locator('.home__cart-fab')
   await expect(fab).toBeVisible({ timeout: 5_000 })
@@ -289,7 +290,8 @@ test('R2 F-04/F-05/F-09/F-10/F-12：评价总数自洽 + 首图 gen-*；客服�
 
   const fee = await ask('配送费多少')
   expect(fee).not.toMatch(/满 ?¥?30 ?免配送费/)
-  expect(fee).toMatch(/配送费按店铺收取|费用以店铺页为准/)
+  expect(fee).toMatch(/配送费按所选店铺收取|费用以店铺页为准/)
+  expect(fee).not.toContain('会员权益')
   const coupon = await ask('优惠券怎么用')
   expect(coupon).not.toMatch(/张优惠券可用：/)
   const member = await ask('会员多少钱')

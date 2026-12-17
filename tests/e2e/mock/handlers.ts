@@ -94,8 +94,9 @@ function reviewSeedsOf(shopId: number) {
         content: `送餐速度很快，从下单到送到楼下只用了 ${fast} 分钟。点的${dish}包装很用心，一点没洒。味道赞！`,
         tags: ['味道赞', '送餐快', '包装好'],
         images: [
-          { id: 1, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
-          { id: 2, url: REVIEW_IMAGES[(imgStart + 2) % REVIEW_IMAGES.length] },
+          // v7 R3：服务型评价首图也与该条 dish 对齐 gen-*（同 F-09 口径），次图仍晒图轮换
+          { id: 1, url: resolveDishImage(dish, shopKind) },
+          { id: 2, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
         ],
         likes: 24 + ((shopId * 5 + i) % 25),
         created_at: base.subtract(1, 'day').toISOString(),
