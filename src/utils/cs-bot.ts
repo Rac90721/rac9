@@ -38,6 +38,8 @@ export interface CsOrderBrief {
   /** 店铺快照（RETAIL + supports7DayReturn） */
   shop?: { category?: string | null; supports7DayReturn?: boolean } | null
   address?: string
+  /** 店铺真实费用（fee 意图用；来自 /shops 真实字段） */
+  shopFees?: { minOrderCents: number; packingFeeCents: number; deliveryFeeCents: number }
 }
 
 export interface CsCouponBrief {
@@ -65,9 +67,12 @@ export interface CsShopBrief {
   id: number
   name: string
   kind?: string
+  /** 真实菜品（该店首个在售 SKU）价格（分） */
   priceCents: number
+  dishName?: string
   monthlySales?: number
   etaMinutes?: number
+  fees?: { minOrderCents: number; packingFeeCents: number; deliveryFeeCents: number }
 }
 
 export interface CsContext {
@@ -84,6 +89,8 @@ export interface CsContext {
   rider?: { name: string } | null
   /** 催办冷却（毫秒；默认 5 分钟） */
   urgeCooldownMs?: number
+  /** 下一次工单序号（与 ticketStore.createTicket 当日序号同步，D-09） */
+  ticketSeq?: number
 }
 
 export interface CsSession {
@@ -106,6 +113,8 @@ export interface CsEffect {
 export interface CsReply {
   text: string
   quickReplies?: string[]
+  /** 动作型芯片：label → 跳转路由（D-04；点击直接 router.push，不再当文本发送） */
+  nav?: Record<string, string>
   effects?: CsEffect[]
 }
 
@@ -180,9 +189,11 @@ function findOrder(ctx: CsContext, orderId: number | undefined): CsOrderBrief | 
 }
 
 function etaTextOf(order: CsOrderBrief, ctx: CsContext): string {
-  const minutes = order.etaMinutes ?? 30
-  const etaClock = clockOf(ctx.nowMs + minutes * 60_000)
   const address = order.address ?? '交付点'
+  const minutes =
+    typeof order.etaMinutes === 'number' && order.etaMinutes > 0 ? order.etaMinutes : null
+  if (minutes === null) return `送至${address}`
+  const etaClock = clockOf(ctx.nowMs + minutes * 60_000)
   return `预计 ${etaClock} 送到${address}（约 ${minutes} 分钟）`
 }
 
@@ -201,13 +212,11 @@ function greetingsReply(ctx: CsContext): CsReply {
 }
 
 function orderStatusReply(order: CsOrderBrief, ctx: CsContext): CsReply {
-  const tail =
-    order.status === 'DELIVERING'
-      ? etaTextOf(order, ctx)
-      : `实付 ${moneyText(order.totalCents)}，商家 ${order.shopName}`
+  const tail = `${etaTextOf(order, ctx)}，实付 ${moneyText(order.totalCents)}`
   return {
     text: `订单 #${order.orderNo}（${order.shopName}）当前${statusTextOf(order.status)}，${tail}。`,
     quickReplies: ['催单', '还有什么问题', '转人工'],
+    nav: { 还有什么问题: '/student/support-ticket' },
   }
 }
 
@@ -230,10 +239,14 @@ function urgeReply(order: CsOrderBrief, ctx: CsContext, session: CsSession): CsR
     orderId: order.id,
     urgedAt: { ...(session.urgedAt ?? {}), [order.id]: ctx.nowMs },
   }
+  const etaPart =
+    typeof order.etaMinutes === 'number' && order.etaMinutes > 0
+      ? `预计约 ${order.etaMinutes} 分钟送达（${clockOf(ctx.nowMs + order.etaMinutes * 60_000)}）`
+      : etaTextOf(order, ctx)
   return {
     session: next,
     reply: {
-      text: `已为订单 #${order.orderNo}（${order.shopName}）催单，已通知商家优先处理；5 分钟内无进展将自动升级（约 ${order.etaMinutes ?? 30} 分钟送达）。`,
+      text: `已为订单 #${order.orderNo}（${order.shopName}）催单，已通知商家优先处理；5 分钟内无进展将自动升级（${etaPart}）。`,
       quickReplies: CS_QUICK_REPLIES,
       effects: [{ type: 'CREATE_URGE', orderId: order.id, reason: `用户催单：${order.orderNo}` }],
     },
@@ -262,7 +275,7 @@ function refundReply(
     const order = findOrder(ctx, session.orderId) ?? latestOrderOf(ctx)
     if (!order) return null
     const reason = input.trim() || '其他'
-    const ticketNo = ticketNoAt(ctx.nowMs)
+    const ticketNo = ticketNoAt(ctx.nowMs, ctx.ticketSeq ?? 1)
     return {
       session: { intent: 'refund', step: 0, orderId: order.id, urgedAt: session.urgedAt },
       reply: {
@@ -307,10 +320,12 @@ function returnReply(ctx: CsContext): CsReply {
           `#${order.orderNo}（${order.shopName}，已签收 ${check.daysSince ?? 0} 天，剩 ${check.daysLeft ?? 0} 天）`,
       )
       .join('；')
+    const target = eligible[0]!.order
     return {
-      text: `便利店零售订单支持 7 天无理由退货，可申请：${lines}。点「去申请」进入退货申请页。`,
-      quickReplies: ['去申请退货', '退货地址在哪', '转人工'],
-      effects: [{ type: 'CREATE_TICKET', orderId: eligible[0]!.order.id, reason: '用户咨询 7 天无理由退货' }],
+      text: `便利店零售订单支持 7 天无理由退货，可申请：${lines}。点「去申请退货」直接进入申请页（剩 ${eligible[0]!.check.daysLeft ?? 0} 天）。`,
+      quickReplies: ['去申请退货', '转人工', '我的订单到哪了'],
+      nav: { 去申请退货: `/student/return-apply/${target.id}` },
+      effects: [{ type: 'CREATE_TICKET', orderId: target.id, reason: '用户咨询 7 天无理由退货' }],
     }
   }
   const foodOrder = ctx.orders.find((o) => o.shop && o.shop.category !== 'RETAIL')
@@ -318,6 +333,7 @@ function returnReply(ctx: CsContext): CsReply {
     return {
       text: `订单 #${foodOrder.orderNo}（${foodOrder.shopName}）属食品类，不支持无理由退货，如有洒漏/少送可点「申请售后」；实付 ${moneyText(foodOrder.totalCents)}。`,
       quickReplies: ['申请售后', '转人工', '我的订单到哪了'],
+      nav: { 申请售后: `/student/after-sales/${foodOrder.id}` },
     }
   }
   return {
@@ -332,14 +348,18 @@ function couponReply(ctx: CsContext): CsReply {
     return {
       text: '你当前没有可用优惠券，去神券中心看看满 20 减 5 吧。',
       quickReplies: ['去神券中心', '推荐吃什么', '转人工'],
+      nav: { 去神券中心: '/student/coupons-center' },
     }
   }
   const top = [...coupons].sort((a, b) => b.amountCents - a.amountCents)[0]!
-  const minText = top.minOrderCents > 0 ? `满 ${moneyText(top.minOrderCents)} 减 ${moneyText(top.amountCents)}` : `无门槛 ${moneyText(top.amountCents)}`
+  const cond = top.minOrderCents > 0 ? `满 ${moneyText(top.minOrderCents)} 可用` : '无门槛'
   const total = ctx.cart?.totalCents ?? ctx.orders[0]?.totalCents ?? 0
-  const after = total > 0 && total >= top.minOrderCents ? `本单 ${moneyText(total)} 用后 ${moneyText(total - top.amountCents)}` : `本单 ${moneyText(total)} 满 ${moneyText(top.minOrderCents)} 可用`
+  const after =
+    total > 0 && total >= top.minOrderCents
+      ? `本单 ${moneyText(total)} 用后 ${moneyText(total - top.amountCents)}`
+      : `本单 ${moneyText(total)} ${top.minOrderCents > 0 ? `满 ${moneyText(top.minOrderCents)} 可用` : '可直接抵扣'}`
   return {
-    text: `你有 ${coupons.length} 张可用：${top.name}（${minText}）；${after}。`,
+    text: `你有 ${coupons.length} 张优惠券可用：${top.name}（${cond}）；${after}。`,
     quickReplies: CS_QUICK_REPLIES,
   }
 }
@@ -355,14 +375,25 @@ function feeReply(ctx: CsContext): CsReply {
     }
   }
   const order = latestOrderOf(ctx)
-  if (order) {
+  const fees =
+    order?.shopFees ??
+    ctx.shops.find((s) => s.name === order?.shopName)?.fees ??
+    ctx.shops.find((s) => s.fees)?.fees
+  if (order && fees) {
     return {
-      text: `订单 #${order.orderNo}（${order.shopName}）实付 ${moneyText(order.totalCents)}，含打包/配送费；主档口起送 ¥10、配送 ¥2，满 ¥30 可免配送费。`,
+      text: `订单 #${order.orderNo}（${order.shopName}）：起送 ${moneyText(fees.minOrderCents)} / 打包 ${moneyText(fees.packingFeeCents)} / 配送 ${moneyText(fees.deliveryFeeCents)}，本单实付 ${moneyText(order.totalCents)}；满 ¥30 免配送费。`,
+      quickReplies: CS_QUICK_REPLIES,
+    }
+  }
+  if (fees) {
+    const s = ctx.shops.find((x) => x.fees)!
+    return {
+      text: `${s.name}：起送 ${moneyText(fees.minOrderCents)} / 打包 ${moneyText(fees.packingFeeCents)} / 配送 ${moneyText(fees.deliveryFeeCents)}；满 ¥30 免配送费。`,
       quickReplies: CS_QUICK_REPLIES,
     }
   }
   return {
-    text: '主档口起送 ¥10 / 打包 ¥1 / 配送 ¥2，满 ¥30 免配送费；具体以店铺页为准。',
+    text: `当前暂无进行中订单，费用以店铺页为准；会员 ${moneyText(ctx.membership.priceCents)}/月可免配送费。`,
     quickReplies: CS_QUICK_REPLIES,
   }
 }
@@ -432,22 +463,29 @@ function riderReply(ctx: CsContext): CsReply {
 
 function memberReply(ctx: CsContext): CsReply {
   const price = ctx.membership.priceCents
-  const perOrder = ctx.orderCountLastMonth > 0 ? Math.round(ctx.orderCountLastMonth * 2.4) : 0
+  const count = ctx.orderCountLastMonth
+  const perOrder = count > 0 ? Math.round(count * 2.4) : 0
   const status = ctx.membership.active ? '你已是会员' : '你尚未开通会员'
+  const estimate =
+    count > 0
+      ? `按你上月 ${count} 单估算可用回约 ¥${perOrder}`
+      : '上月暂无订单，预计可用回 ¥0'
   return {
-    text: `${status}：会员 ${moneyText(price)}/月，每月 6 张无门槛券 + 9 折 + 免配送；按你上月 ${ctx.orderCountLastMonth} 单估算可用回约 ¥${perOrder}。`,
+    text: `${status}：会员 ${moneyText(price)}/月，每月 6 张无门槛券 + 9 折 + 免配送；${estimate}。`,
     quickReplies: ['去开通会员', '优惠券怎么用', '转人工'],
+    nav: { 去开通会员: '/student/user/membership' },
   }
 }
 
 function humanReply(ctx: CsContext, session: CsSession, input: string): CsReplyResult {
   const order = latestOrderOf(ctx)
-  const ticketNo = ticketNoAt(ctx.nowMs)
+  const ticketNo = ticketNoAt(ctx.nowMs, ctx.ticketSeq ?? 1)
   return {
     session: { intent: 'human', step: 0, orderId: order?.id, urgedAt: session.urgedAt },
     reply: {
       text: `已为你转人工，工单号 ${ticketNo}，承诺 30 分钟内回复，当前排队 2 人${order ? `（关联订单 #${order.orderNo}，实付 ${moneyText(order.totalCents)}）` : ''}。`,
       quickReplies: ['查看工单进度', '我的订单到哪了', '还有什么问题'],
+      nav: { 查看工单进度: '/student/support-ticket' },
       effects: [{ type: 'CREATE_TICKET', orderId: order?.id, reason: input.trim() || '转人工' }],
     },
   }
@@ -464,9 +502,12 @@ function recommendReply(ctx: CsContext): CsReply {
     }
   }
   const reason = topKind ? `你近期偏好${topKind}，试试` : '人气推荐'
+  const eta = typeof pick.etaMinutes === 'number' ? `约 ${pick.etaMinutes} 分钟达` : '尽快送达'
+  const dish = pick.dishName ? `${pick.dishName} ` : ''
   return {
-    text: `${reason}${pick.name}（${moneyText(pick.priceCents)}，月售 ${pick.monthlySales ?? 500}+，约 ${pick.etaMinutes ?? 25} 分钟达）。`,
+    text: `${reason}${pick.name}：${dish}${moneyText(pick.priceCents)}，月售 ${pick.monthlySales ?? 500}+，${eta}。`,
     quickReplies: ['看这家店', '换一个推荐', '我的订单到哪了'],
+    nav: { 看这家店: `/student/shop/${pick.id}` },
   }
 }
 

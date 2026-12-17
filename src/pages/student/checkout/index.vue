@@ -121,7 +121,7 @@ const orderId = computed(() => Number(route.params.orderId))
 
 // ---------- 订单信息 ----------
 const { data: detail, loading, error, refresh } = useRequest(getOrderDetail, {
-  defaultParams: [orderId.value],
+  defaultParams: () => [orderId.value],
   refreshDeps: [orderId],
 })
 

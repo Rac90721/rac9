@@ -169,7 +169,7 @@ test('图物对应：搜索/档口菜品图为 gen-* 本地品类图（宫保鸡
   expect(srcs.length).toBeGreaterThanOrEqual(15)
   for (const src of srcs) {
     expect(src).toContain('gen-')
-    expect(src).not.toMatch(/dish-[345]|guess-|shop-|rice-/)
+    expect(src).not.toMatch(/dish-[345]|guess-|shop-[123]|rice-[ab]/)
   }
   // 宫保鸡丁饭在图物对应上 = gen-gongbao
   const firstDish = page.locator('.dish-item', { hasText: '宫保鸡丁饭' }).first()

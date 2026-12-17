@@ -214,3 +214,23 @@ pnpm build            # 生产构建（含类型检查）
   3. 智能客服会话（页面内存 + `campus_delivery_chat` 历史）
   4. 预置历史单 920（RETAIL 已签收 2 天）/ 921（FOOD 已签收 1 天）用于退货准入演示
   5. `/shops` 分页为简化契约：`GET /shops` 仍返回 `Shop[]`，前端 slice 分页（pageSize=10，共 6 页）
+
+
+### v6 Round 2（QA R1 修复）
+
+- **K4**：新增 4 张水果图（`gen-fruit-mango/berry/watermelon/box.webp`，共 **33 张** gen 图，合计 ≈326KB）；水果 5 家池 → 6 key（唯一图 ≥3、相邻不同图、单图上限全过）；`gen-breakfast`/`gen-salad` 由快餐店「晨光早餐套餐」「鸡胸肉轻食沙拉」命中。
+- **K6**：猜你喜欢卡内新增 `+` 加购按钮（`.guess-like__add`，直接 `cart.add`，不跳店；单规格取默认 SKU，多规格取引擎最低价可售 SKU）。
+- **K12**：我的页列表改为 12 条轻量行（12/12 入口仍可达，3 个 sheet 支持 Esc 关闭）；首屏可见元素 90 vs v5 173 = **52.0%**（≤60%）；全页 DOM 190 vs 295 = **−35.6%**（≤−25%）。
+- **K17**：`--van-button-primary-background: var(--app-grad-cta)` 全站主 CTA 渐变 100%；DishItem / 秒杀卡 / 我的页行等补柔和渐变（probe 口径 45/45 = 100%）；`--app-color-text-3` 压深为 `#687080`（白底 4.98 / 暖底 4.58）、`--app-color-price` 压深为 `#cf2a1f`（5.24 / 4.83），正文对比 ≥4.5；K8 三页色彩不回退（首页 208.9/0.186/0.223 · 档口 216.8/0.159/0.283 · 我的 220.2/0.244/0.345）。
+- **客服 D-04/05/09/10/11/12/19**：动作芯片带 `nav` 直接路由（退货申请 / 会员 / 工单 / 店铺 / 售后 / 神券）；推荐用真实菜品名+价、类目中文（不再泄漏 `FOOD`）；ETA 用店铺真实 `etaMinutes`；会员估算用真实订单数；fee 用订单/购物车真实费用；工单号与 `ticketStore` 当日序号同步；去掉重复商家名/重复门槛文案。
+- **P2**：`useRequest` 支持 getter `defaultParams`（同路由改参自动刷新，shop/order-detail/return/checkout/review/useDeliveryTrack）；会员开通加确认弹层 + 权益区标价（¥30 三处）；评价按店轮换（均分=店头 rating、条数随店变化）；金刚区「全部」→ `search?scope=all`（不带 keyword，展示 56 家）；便利店 tags 去重 ≤6；订单/结算配送窗改为当前时刻动态窗（`/delivery-slots`、`/quotes`、`/orders`、详情/跟踪同源）；购物车弹层补商品图；`vite assetsInlineLimit=1024` 保证 `gen-*` 不内联 data URI；首页列表每档 +8（16→24→…→56，≥6 档）。
+
+
+### v6 Round 2（QA R1 修复）
+
+- **K4**：新增 4 张水果图（`gen-fruit-mango/berry/watermelon/box.webp`，共 **33 张** gen 图，合计 ≈326KB）；水果 5 家池 → 6 key（唯一图 ≥3、相邻不同图、单图上限全过）；`gen-breakfast`/`gen-salad` 由快餐店「晨光早餐套餐」「鸡胸肉轻食沙拉」命中。
+- **K6**：猜你喜欢卡内新增 `+` 加购按钮（`.guess-like__add`，直接 `cart.add`，不跳店；单规格取默认 SKU，多规格取引擎最低价可售 SKU）。
+- **K12**：我的页列表改为 12 条轻量行（12/12 入口仍可达，3 个 sheet 支持 Esc 关闭）；首屏可见元素 90 vs v5 173 = **52.0%**（≤60%）；全页 DOM 190 vs 295 = **−35.6%**（≤−25%）。
+- **K17**：`--van-button-primary-background: var(--app-grad-cta)` 全站主 CTA 渐变 100%；DishItem / 秒杀卡 / 我的页行等补柔和渐变（probe 口径 45/45 = 100%）；`--app-color-text-3` 压深为 `#687080`（白底 4.98 / 暖底 4.58）、`--app-color-price` 压深为 `#cf2a1f`（5.24 / 4.83），正文对比 ≥4.5；K8 三页色彩不回退（首页 208.9/0.186/0.223 · 档口 216.8/0.159/0.283 · 我的 220.2/0.244/0.345）。
+- **客服 D-04/05/09/10/11/12/19**：动作芯片带 `nav` 直接路由（退货申请 / 会员 / 工单 / 店铺 / 售后 / 神券）；推荐用真实菜品名+价、类目中文（不再泄漏 `FOOD`）；ETA 用店铺真实 `etaMinutes`；会员估算用真实订单数；fee 用订单/购物车真实费用；工单号与 `ticketStore` 当日序号同步；去掉重复商家名/重复门槛文案。
+- **P2**：`useRequest` 支持 getter `defaultParams`（同路由改参自动刷新，shop/order-detail/return/checkout/review/useDeliveryTrack）；会员开通加确认弹层 + 权益区标价（¥30 三处）；评价按店轮换（均分=店头 rating、条数随店变化）；金刚区「全部」→ `search?scope=all`（不带 keyword，展示 56 家）；便利店 tags 去重 ≤6；订单/结算配送窗改为当前时刻动态窗（`/delivery-slots`、`/quotes`、`/orders`、详情/跟踪同源）；购物车弹层补商品图；`vite assetsInlineLimit=1024` 保证 `gen-*` 不内联 data URI；首页列表每档 +8（16→24→…→56，≥6 档）。

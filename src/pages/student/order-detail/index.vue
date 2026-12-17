@@ -345,7 +345,7 @@ const router = useRouter()
 const orderId = computed(() => Number(route.params.id))
 
 const { data: detail, loading, error, refresh } = useRequest(getOrderDetail, {
-  defaultParams: [orderId.value],
+  defaultParams: () => [orderId.value],
   refreshDeps: [orderId],
 })
 

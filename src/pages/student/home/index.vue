@@ -280,7 +280,7 @@ async function query(): Promise<void> {
 }
 
 // ---------- 本地分页（后端无分页参数；每批 10 条增量渲染） ----------
-const PAGE_SIZE = 10
+const PAGE_SIZE = 8 // v6 R2 K18：每档 +8 增量渲染（56 家 ≥6 档：8→…→56；接口 pageSize=10 切片能力保留）
 const visibleCount = ref(PAGE_SIZE)
 const listLoading = ref(false)
 
@@ -407,6 +407,8 @@ function mapEngineItems(items: RecommendedItem[]): GuessLikeItem[] {
     priceCents: item.priceCents,
     reason:
       isNewUser && item.reasonLabel === '人气推荐' ? '新客推荐 · 热销' : item.reasonLabel,
+    skuId: item.skuId,
+    sellable: item.sellable,
     shopId: item.shopId,
     shopName: item.shopName,
     originalPriceCents: item.originalPriceCents ?? null,
@@ -422,6 +424,8 @@ function withGuessPadding(items: GuessLikeItem[]): GuessLikeItem[] {
   const extra = GUESS_LIKE_ITEMS.filter((it) => !seenNames.has(it.name)).map((it, idx) => ({
     ...it,
     id: 10000 + idx,
+    skuId: 90000 + idx,
+    sellable: 99,
     imageUrl: resolveDishImage(it.name),
   }))
   return [...items, ...extra].slice(0, 12)
@@ -437,6 +441,8 @@ function mapBackendItems(items: Awaited<ReturnType<typeof getRecommendations>>):
     reason: item.reasonText,
     shopId: item.shop.id,
     shopName: item.shop.name,
+    skuId: item.sku.id,
+    sellable: item.sku.sellable,
     originalPriceCents: null,
     monthlySales: item.shop.monthlySales,
     soldOut: item.sku.status !== 'ON' || item.sku.sellable <= 0,

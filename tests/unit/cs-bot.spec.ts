@@ -191,3 +191,70 @@ describe('cs-bot：多轮 / 冷却 / 兜底（K16）', () => {
     expect(clockOf(NOW)).toBe('11:44')
   })
 })
+
+describe('cs-bot R2：动作芯片 / 真实数据纠偏（D-04/05/09/10/11/12）', () => {
+  const richCtx = () =>
+    baseCtx({
+      ticketSeq: 7,
+      cart: null,
+      preferences: [],
+      historyKinds: ['快餐'],
+      orders: [
+        {
+          ...baseCtx().orders[0]!,
+          shopFees: { minOrderCents: 1200, packingFeeCents: 150, deliveryFeeCents: 250 },
+        },
+        ...baseCtx().orders.slice(1),
+      ],
+      shops: [
+        {
+          id: 101,
+          name: '三食堂·老陈盖浇饭',
+          kind: '快餐',
+          priceCents: 1990,
+          dishName: '宫保鸡丁饭',
+          monthlySales: 800,
+          etaMinutes: 25,
+          fees: { minOrderCents: 1200, packingFeeCents: 150, deliveryFeeCents: 250 },
+        },
+      ],
+    })
+
+  it('动作型芯片带 nav 路由：去申请退货 / 去开通会员 / 查看工单进度 / 看这家店', () => {
+    const ret = replyTo('退货', richCtx(), {})
+    expect(ret.reply.nav?.['去申请退货']).toBe('/student/return-apply/920')
+    const mem = replyTo('会员多少钱', richCtx(), {})
+    expect(mem.reply.nav?.['去开通会员']).toBe('/student/user/membership')
+    const human = replyTo('转人工', richCtx(), {})
+    expect(human.reply.nav?.['查看工单进度']).toBe('/student/support-ticket')
+    const rec = replyTo('推荐吃什么', richCtx(), {})
+    expect(rec.reply.nav?.['看这家店']).toBe('/student/shop/101')
+  })
+
+  it('推荐不泄漏内部枚举且用真实菜品价（非起送价）', () => {
+    const rec = replyTo('推荐吃什么', richCtx(), {})
+    expect(rec.reply.text).toContain('宫保鸡丁饭')
+    expect(rec.reply.text).toContain('¥19.90')
+    expect(rec.reply.text).not.toContain('FOOD')
+    expect(rec.reply.text).toContain('快餐')
+    expect(rec.reply.text).toContain('25 分钟')
+  })
+
+  it('工单号与 ticketStore 当日序号同步（ticketSeq 注入）', () => {
+    const human = replyTo('转人工', richCtx(), {})
+    expect(human.reply.text).toMatch(/工单号 GD\d{6}0007/)
+  })
+
+  it('fee 用订单/购物车真实起送/打包/配送（非写死）', () => {
+    const fee = replyTo('配送费怎么算', richCtx(), {})
+    expect(fee.reply.text).toContain('¥12.00')
+    expect(fee.reply.text).toContain('¥1.50')
+    expect(fee.reply.text).toContain('¥2.50')
+  })
+
+  it('无历史用户推荐话术为「人气推荐」且仍带真实菜品价', () => {
+    const rec = replyTo('吃什么', baseCtx(), {})
+    expect(rec.reply.text).toContain('¥12.00')
+    expect(rec.reply.text).toMatch(/\d+ 分钟/)
+  })
+})

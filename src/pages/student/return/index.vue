@@ -172,7 +172,7 @@ const returnStore = useReturnStore()
 const orderId = computed(() => Number(route.params.orderId))
 
 const { data: detail, loading } = useRequest(getOrderDetail, {
-  defaultParams: [orderId.value],
+  defaultParams: () => [orderId.value],
   refreshDeps: [orderId],
 })
 const showSkeleton = computed(() => loading.value && !detail.value)

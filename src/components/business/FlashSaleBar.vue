@@ -141,7 +141,7 @@ function onPick(item: FlashSaleItem): void {
     width: 128px;
     padding: 0 0 var(--app-space-2);
     border-radius: var(--app-radius-xl);
-    background: var(--app-color-bg-card);
+    background: var(--app-grad-card);
     box-shadow: var(--app-shadow-card-2);
     cursor: pointer;
     overflow: hidden;

@@ -306,3 +306,71 @@ describe('handlers /shops：分页 / 关键词叠加筛选（K18）', () => {
     expect(none).toHaveLength(56)
   })
 })
+
+describe('seed-v6 R2：K4 水果 5 家 + D-15/D-16', () => {
+  it('水果 5 家（135–139）每家唯一图 ≥3 且相邻不同图', () => {
+    const fruits = shops.filter((s) => s.kind === '水果')
+    expect(fruits).toHaveLength(5)
+    for (const s of fruits) {
+      const arts = s.products.map((p) => p.art)
+      expect(new Set(arts).size, `${s.id} ${s.name}`).toBeGreaterThanOrEqual(3)
+      for (let i = 1; i < arts.length; i++) expect(arts[i]).not.toBe(arts[i - 1])
+    }
+  })
+
+  it('D-16：gen-breakfast / gen-salad 均有菜品命中', () => {
+    const arts = shops.flatMap((s) => s.products.map((p) => p.art))
+    expect(arts.filter((a) => a === 'breakfast').length).toBeGreaterThanOrEqual(1)
+    expect(arts.filter((a) => a === 'salad').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('D-15：便利店家 tags 长度 3–6（去重后）', () => {
+    for (const s of shops) {
+      if (s.kind !== '便利店') continue
+      expect(s.tags.length, `${s.id}`).toBeGreaterThanOrEqual(3)
+      expect(s.tags.length, `${s.id}`).toBeLessThanOrEqual(6)
+      expect(new Set(s.tags).size).toBe(s.tags.length)
+    }
+  })
+})
+
+describe('handlers R2：评价按店同源（D-13）', () => {
+  it('101 店 avg_rating = 店头 rating；101/102 评价内容与总数不同', async () => {
+    const { handle, createMockState } = await import('../e2e/mock/handlers')
+    const state = createMockState()
+    const shop101 = shops.find((s) => s.id === 101)!
+    const r101 = handle('GET', '/api/v1/shops/101/reviews', {}, undefined, state) as {
+      summary: { avg_rating: number; total: number; tags: Array<{ text: string; count: number }> }
+      reviews: Array<{ content: string; user_name: string }>
+    }
+    const r102 = handle('GET', '/api/v1/shops/102/reviews', {}, undefined, state) as {
+      summary: { avg_rating: number; total: number }
+      reviews: Array<{ content: string }>
+    }
+    expect(r101.summary.avg_rating).toBe(shop101.rating)
+    expect(r101.summary.total).not.toBe(r102.summary.total)
+    expect(r101.reviews[0]!.content).not.toBe(r102.reviews[0]!.content)
+    // 标签计数仍 2/2/2/2/1（K9 口径）
+    expect(r101.summary.tags.map((t) => t.count)).toEqual([2, 2, 2, 2, 1])
+  })
+
+  it('D-17：/quotes 返回所选配送窗（未传时动态窗），/orders 承接同窗', async () => {
+    const { handle, createMockState } = await import('../e2e/mock/handlers')
+    const state = createMockState()
+    const quote = handle(
+      'POST',
+      '/api/v1/quotes',
+      {},
+      { shopId: 1, items: [{ skuId: 3, qty: 1 }], date: '2026-12-17', timeWindow: '18:30-19:00' },
+      state,
+    ) as { timeWindow: string; bizDate: string; totalCents: number }
+    expect(quote.timeWindow).toBe('18:30-19:00')
+    expect(quote.bizDate).toBe('2026-12-17')
+    const order = handle('POST', '/api/v1/orders', {}, {}, state) as { orderId: number; totalCents: number }
+    const detail = handle('GET', `/api/v1/orders/${order.orderId}`, {}, undefined, state) as {
+      order: { time_window: string; promise_window: string }
+    }
+    expect(detail.order.time_window).toBe('18:30-19:00')
+    expect(detail.order.promise_window).toBe('18:30-19:00')
+  })
+})

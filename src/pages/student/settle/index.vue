@@ -501,8 +501,15 @@ const payableTotalCents = computed(() => {
 
 /** v5 签名件：结算页到楼时刻（按所选时段末端推演；无时段用默认 25 分钟） */
 const settleEtaMinutes = computed(() => {
-  const remain = etaMinutesFromWindow(selectedSlot.value?.timeWindow ?? null, Date.now())
-  return remain === null ? 25 : Math.max(1, remain)
+  const now = Date.now()
+  const remain = etaMinutesFromWindow(selectedSlot.value?.timeWindow ?? null, now)
+  if (remain !== null) return Math.max(1, remain)
+  // v6 R2 D-17：未选交付点时按动态首档配送窗预估（now+20min 取整 10 分钟 → +30 分钟），
+  // 与 /delivery-slots 与下单后的 promiseWindow 同源，避免结算页与详情页两套时刻。
+  const step = 10 * 60_000
+  const start = Math.ceil((now + 20 * 60_000) / step) * step
+  const end = start + 30 * 60_000
+  return Math.max(1, Math.round((end - now) / 60_000))
 })
 
 /** 用户是否已手动选择/取消过券（手动后不再自动改选） */

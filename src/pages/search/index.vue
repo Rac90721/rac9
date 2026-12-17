@@ -31,8 +31,8 @@
       </button>
     </div>
 
-    <!-- 初始态：搜索历史 + 热门搜索 -->
-    <template v-if="keyword.trim() === ''">
+    <!-- 初始态：搜索历史 + 热门搜索（scope=all 时展示全部店铺，不显示初始态） -->
+    <template v-if="keyword.trim() === '' && !scopeAll">
       <div v-if="history.length > 0" class="search-page__block">
         <div class="search-page__block-head">
           <span class="search-page__block-title">搜索历史</span>
@@ -277,6 +277,8 @@ const historyStore = useHistoryStore()
 const keyword = ref('')
 /** v6：金刚区带入的 8 类目精确过滤（kind） */
 const kindFilter = computed(() => (typeof route.query.kind === 'string' ? route.query.kind.trim() : ''))
+/** v6 R2 D-14：金刚区「全部」→ scope=all（不带 keyword，直接展示全量店铺） */
+const scopeAll = computed(() => route.query.scope === 'all')
 const history = ref<string[]>(readSearchHistory())
 const submittedWord = ref('') // 已入历史的词（防抖搜索触发时落历史）
 
@@ -476,6 +478,12 @@ onMounted(() => {
   if (initial) {
     keyword.value = initial
     void commitSearch(initial)
+    return
+  }
+  // v6 R2 D-14：金刚区「全部」→ 展示全部店铺（无 keyword，不带过滤）
+  if (route.query.scope === 'all') {
+    submittedWord.value = 'all'
+    void shopSearchRun({}, { silent: true })
   }
 })
 </script>

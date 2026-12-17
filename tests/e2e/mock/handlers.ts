@@ -20,44 +20,66 @@ const SEARCH_PRODUCT_SEEDS = [
   { sku_id: 71, sku_name: '标准份', product_id: 8, product_name: '香辣炸鸡', price_cents: 1800, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 18, status: 'ON', image_url: DISH_IMAGES[3] },
 ]
 
-/** 评价种子（批次 2：/shops/{id}/reviews 与提交评价共用；对齐后端 snake_case 形状） */
+/** 评价种子（v6 R2 D-13：按店轮流 — 用户/正文/评分/点赞随 shopId 变化，标签集合固定 2/2/2/2/1） */
+const REVIEW_USERS = ['干饭人小王', '图书馆常驻选手', '匿名用户', '夜宵搭子阿哲', '三食堂常客', '篮球场小李', '实验室小陈']
+const REVIEW_DISHES = ['宫保鸡丁饭', '黄焖鸡米饭', '珍珠奶茶', '麻辣烫', '兰州牛肉面', '脆皮炸鸡', '卤肉饭']
 function reviewSeedsOf(shopId: number) {
   const base = dayjs()
+  const pick = (list: string[], offset: number): string => list[(shopId + offset) % list.length]!
+  const mk = (i: number) => {
+    const dish = pick(REVIEW_DISHES, i)
+    const user = i === 2 && shopId % 2 === 0 ? '匿名用户' : pick(REVIEW_USERS, i)
+    const fast = 15 + ((shopId + i) % 9)
+    const imgStart = (shopId + i) % 3
+    return [
+      {
+        id: shopId * 1000 + i + 1,
+        user_id: user === '匿名用户' ? 0 : 100 + ((shopId + i) % 40),
+        user_name: user,
+        rating: i === 2 ? 3 + (shopId % 2) : 5,
+        content: `这家的${dish}真的很顶！分量足味道赞，微辣刚刚好，米饭也是热的（${shopId} 号店实测）。就是高峰期出餐慢了点，建议错峰下单。`,
+        tags: ['味道赞', '分量足', '性价比高'],
+        images: [
+          { id: 1, url: REVIEW_IMAGES[imgStart] },
+          { id: 2, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
+          { id: 3, url: REVIEW_IMAGES[(imgStart + 2) % REVIEW_IMAGES.length] },
+        ],
+        likes: 18 + ((shopId * 3 + i) % 20),
+        created_at: base.subtract(2 + i, 'hour').toISOString(),
+        reply: { content: '感谢支持！高峰期我们会加派人手，欢迎再来～', created_at: base.subtract(1, 'hour').toISOString() },
+      },
+      {
+        id: shopId * 1000 + i + 1,
+        user_id: user === '匿名用户' ? 0 : 120 + ((shopId + i) % 40),
+        user_name: user,
+        rating: 5,
+        content: `送餐速度很快，从下单到送到楼下只用了 ${fast} 分钟。包装很用心，汤汁一点没洒。味道赞！`,
+        tags: ['味道赞', '送餐快', '包装好'],
+        images: [
+          { id: 1, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
+          { id: 2, url: REVIEW_IMAGES[(imgStart + 2) % REVIEW_IMAGES.length] },
+        ],
+        likes: 24 + ((shopId * 5 + i) % 25),
+        created_at: base.subtract(1, 'day').toISOString(),
+      },
+      {
+        id: shopId * 1000 + i + 1,
+        user_id: 0, // 匿名
+        user_name: '匿名用户',
+        rating: 3 + (shopId % 2),
+        content: `中规中矩吧，${dish}口味还行，配送费 2 块钱可以接受，就是打包盒有点软，不影响吃。`,
+        tags: ['分量足', '送餐快', '包装好'],
+        images: [],
+        likes: 2 + (shopId % 6),
+        created_at: base.subtract(3, 'day').toISOString(),
+      },
+    ][i]!
+  }
+  // 固定槽位：槽 0 = 味道赞/分量足/性价比高；槽 1 = 味道赞/送餐快/包装好；槽 2 = 分量足/送餐快/包装好
   return [
-    {
-      id: shopId * 1000 + 1,
-      user_id: 101,
-      user_name: '干饭人小王',
-      rating: 5,
-      content: '宫保鸡丁饭真的很顶！鸡肉给的量足，花生米脆脆的，微辣刚刚好，米饭也是热的。就是高峰期排队出餐慢了点，建议错峰下单。整体五星推荐！',
-      tags: ['味道赞', '分量足', '性价比高'],
-      images: [{ id: 1, url: REVIEW_IMAGES[0] }, { id: 2, url: REVIEW_IMAGES[1] }, { id: 3, url: REVIEW_IMAGES[2] }],
-      likes: 24,
-      created_at: base.subtract(2, 'hour').toISOString(),
-      reply: { content: '感谢支持！高峰期我们会加派人手，欢迎再来～', created_at: base.subtract(1, 'hour').toISOString() },
-    },
-    {
-      id: shopId * 1000 + 2,
-      user_id: 102,
-      user_name: '图书馆常驻选手',
-      rating: 5,
-      content: '送餐速度很快，从下单到送到楼下只用了 18 分钟。包装很用心，汤汁一点没洒。味道赞！',
-      tags: ['味道赞', '送餐快', '包装好'],
-      images: [{ id: 1, url: REVIEW_IMAGES[3] }, { id: 2, url: REVIEW_IMAGES[4] }],
-      likes: 31,
-      created_at: base.subtract(1, 'day').toISOString(),
-    },
-    {
-      id: shopId * 1000 + 3,
-      user_id: 0, // 匿名
-      user_name: '匿名用户',
-      rating: 3,
-      content: '中规中矩吧，配送费 2 块钱可以接受，就是打包盒有点软，拿到手的时候有一点点变形，不影响吃。',
-      tags: ['分量足', '送餐快', '包装好'],
-      images: [],
-      likes: 3,
-      created_at: base.subtract(3, 'day').toISOString(),
-    },
+    { ...mk(0), id: shopId * 1000 + 1 },
+    { ...mk(1), id: shopId * 1000 + 2 },
+    { ...mk(2), id: shopId * 1000 + 3 },
   ]
 }
 
@@ -65,6 +87,8 @@ export interface MockState {
   orderCount: number
   /** 最近一次报价合计（POST /orders 回显；券 4 → -300 演示） */
   lastQuoteTotalCents: number | null
+  /** 最近一次报价所选配送窗（D-17：订单承接同一配送窗，settle/详情/跟踪同源） */
+  lastQuoteWindow: { bizDate: string; timeWindow: string } | null
   /** 退货演示单（契约镜像；页面状态源在 store/return.ts localStorage） */
   returns: Array<{
     id: number
@@ -92,6 +116,9 @@ export interface MockState {
     shopId: number
     /** 订单实付（分；v6 新增，旧构造可省 → 默认 1600） */
     totalCents?: number
+    /** v6 R2 D-17：下单时选定的配送日 / 配送窗（旧构造可省 → 动态窗） */
+    bizDate?: string
+    timeWindow?: string
     /** 履约方式（批次 3：随建单透传，自取单不走骑手轨迹） */
     takeType: string
     createdAt: string
@@ -163,6 +190,7 @@ export function createMockState(): MockState {
   return {
     orderCount: 0,
     lastQuoteTotalCents: null,
+    lastQuoteWindow: null,
     returns: [],
     lastOrder: null,
     merchantOrders: [
@@ -205,6 +233,26 @@ export function createMockState(): MockState {
 
 function iso(dt: dayjs.Dayjs): string {
   return dt.format('YYYY-MM-DDTHH:mm:ss.SSS')
+}
+
+/**
+ * 动态配送窗（v6 R2 D-17）：从「当前时刻 +20 分钟」向上取整到 10 分钟刻度，
+ * 生成 30 分钟一档的时段（首档 / 次档），下单/结算/详情/跟踪同源使用。
+ */
+function windowOf(nowMs: number = Date.now()): { bizDate: string; timeWindow: string; secondWindow: string } {
+  const step = 10 * 60 * 1000
+  const start = Math.ceil((nowMs + 20 * 60 * 1000) / step) * step
+  const end = start + 30 * 60 * 1000
+  const end2 = end + 30 * 60 * 1000
+  const fmt = (ms: number): string => {
+    const d = new Date(ms)
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  }
+  return {
+    bizDate: dayjs(start).format('YYYY-MM-DD'),
+    timeWindow: `${fmt(start)}-${fmt(end)}`,
+    secondWindow: `${fmt(end)}-${fmt(end2)}`,
+  }
 }
 
 // ==================== v6 种子辅助（seed-v6 派生） ====================
@@ -307,8 +355,8 @@ function lastOrderRowOf(state: MockState): Record<string, unknown> {
     shop_id: lo.shopId,
     status: lo.status,
     total_cents: lo.totalCents ?? 1600,
-    biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
-    time_window: '11:00-11:30',
+    biz_date: lo.bizDate ?? windowOf().bizDate,
+    time_window: lo.timeWindow ?? windowOf().timeWindow,
     take_type: lo.takeType,
     created_at: lo.createdAt,
   }
@@ -321,6 +369,7 @@ function presetOrderDetailOf(orderId: number): Record<string, unknown> {
   const deliveredAtMs = Date.now() - (isRetail ? 2 : 1) * 24 * 3600 * 1000
   const deliveredAt = iso(dayjs(deliveredAtMs))
   const createdAt = iso(dayjs(deliveredAtMs - 40 * 60 * 1000))
+  const win = windowOf(deliveredAtMs)
   let item: Record<string, unknown>
   if (isRetail) {
     const product = shop.products.find((p) => p.skus.some((s) => s.priceCents > 0))!
@@ -350,8 +399,8 @@ function presetOrderDetailOf(orderId: number): Record<string, unknown> {
       delivery_point_id: 1,
       delivery_point_name: '东区 3 栋南门',
       delivery_point_geo: '113.93642,22.54601',
-      biz_date: dayjs(deliveredAtMs).format('YYYY-MM-DD'),
-      time_window: '11:00-11:30',
+      biz_date: win.bizDate,
+      time_window: win.timeWindow,
       status: 'DELIVERED',
       take_type: 'DELIVERY',
       version: 0,
@@ -359,7 +408,7 @@ function presetOrderDetailOf(orderId: number): Record<string, unknown> {
       packing_fee_cents: packing,
       delivery_fee_cents: delivery,
       total_cents: total,
-      promise_window: '11:00-11:30',
+      promise_window: win.timeWindow,
       pay_deadline: null,
       cancel_reason: null,
       created_at: createdAt,
@@ -519,7 +568,14 @@ export function handle(
   }
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/delivery-slots$/.test(path)) {
     // 批次 G1：状态化（PUT /merchant/slots/{id} 修改后此处同步变化，学生端时段选择联动）
-    return state.shopSlots.map((s) => ({ ...s }))
+    // v6 R2 D-17：时段窗按当前时刻动态生成（首档 = now+20min 取整后的 30 分钟窗；次档顺延），
+    // 保留 shop_slot_id / 配额 / 状态等 state 字段不变（商户端修改仍联动）。
+    const win = windowOf(Date.now())
+    return state.shopSlots.map((s, idx) => ({
+      ...s,
+      biz_date: win.bizDate,
+      time_window: idx === 0 ? win.timeWindow : win.secondWindow,
+    }))
   }
   if (method === 'GET' && path === '/api/v1/campuses') {
     return [{ id: 1, name: '滨海校区', status: 'ACTIVE' }]
@@ -580,10 +636,14 @@ export function handle(
     for (const r of reviews) {
       for (const t of r.tags ?? []) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1)
     }
+    // v6 R2 D-13：均分 = 本店 rating；总条数随 shopId 变化（不再 56 家同源）
+    const shop = getV6Shop(shopId)
+    const avgRating = shop ? Number(shop.rating.toFixed(1)) : 4.8
+    const totalReviews = 30 + ((shopId * 41) % 280)
     return {
       summary: {
-        avg_rating: 4.8,
-        total: 326,
+        avg_rating: avgRating,
+        total: totalReviews,
         tags: tagOrder.map((text) => ({ text, count: tagCounts.get(text) ?? 0 })),
       },
       reviews,
@@ -700,7 +760,12 @@ export function handle(
   // ---- 报价 / 建单 / 支付 ----
   if (method === 'POST' && path === '/api/v1/quotes') {
     // v6：按 shopId 取打包/配送费 + 按 seed SKU 索引取真实单价
-    const req = (body ?? {}) as { shopId?: number; items?: Array<{ skuId: number; qty: number }> }
+    const req = (body ?? {}) as {
+      shopId?: number
+      items?: Array<{ skuId: number; qty: number }>
+      date?: string
+      timeWindow?: string
+    }
     const shopId = typeof req.shopId === 'number' ? req.shopId : 1
     const shop = getV6Shop(shopId)
     const rawItems = req.items && req.items.length > 0 ? req.items : [{ skuId: 3, qty: 1 }]
@@ -718,6 +783,11 @@ export function handle(
     const deliveryFeeCents = shop?.deliveryFeeCents ?? 200
     const totalCents = itemAmount + packingFeeCents + deliveryFeeCents
     state.lastQuoteTotalCents = totalCents
+    // v6 R2 D-17：配送窗优先取请求所选时段（与 /delivery-slots 同源），缺省按当前时刻动态生成
+    const win = windowOf(Date.now())
+    const bizDate = (req.date ?? '').trim() || win.bizDate
+    const timeWindow = (req.timeWindow ?? '').trim() || win.timeWindow
+    state.lastQuoteWindow = { bizDate, timeWindow }
     return {
       quoteId: 9001,
       itemAmountCents: itemAmount,
@@ -726,8 +796,8 @@ export function handle(
       totalCents,
       items,
       deliveryPoint: { id: 1, name: '东区 3 栋南门', lng: 113.93642, lat: 22.54601 },
-      bizDate: dayjs().add(1, 'day').format('YYYY-MM-DD'),
-      timeWindow: '11:00-11:30',
+      bizDate,
+      timeWindow,
     }
   }
   if (method === 'POST' && path === '/api/v1/orders') {
@@ -736,12 +806,15 @@ export function handle(
     const req = (body ?? {}) as { couponId?: number; takeType?: string }
     const base = state.lastQuoteTotalCents ?? 1600
     const totalCents = req.couponId === 4 ? Math.max(0, base - 300) : base
+    const win = state.lastQuoteWindow ?? windowOf(Date.now())
     state.lastOrder = {
       orderId: 100 + state.orderCount,
       orderNo: `ORDdemo${String(state.orderCount).padStart(4, '0')}`,
       status: 'PENDING_PAYMENT',
       shopId: 1,
       totalCents,
+      bizDate: win.bizDate,
+      timeWindow: win.timeWindow,
       takeType: req.takeType === 'SELF_PICKUP' ? 'SELF_PICKUP' : 'DELIVERY',
       createdAt: iso(dayjs()),
       riderStartedAt: null,
@@ -776,8 +849,8 @@ export function handle(
           status: 'PENDING_ACCEPT',
           version: 0,
           total_cents: lo.totalCents ?? 1600,
-          biz_date: dayjs().format('YYYY-MM-DD'),
-          time_window: '11:00-11:30',
+          biz_date: lo.bizDate ?? windowOf().bizDate,
+          time_window: lo.timeWindow ?? windowOf().timeWindow,
           delivery_point_name: '东区 3 栋南门',
           created_at: iso(dayjs()),
         })
@@ -807,6 +880,9 @@ export function handle(
     const lo = state.lastOrder
     const status = lo?.status ?? 'PENDING_PAYMENT'
     const shop = getV6Shop(lo?.shopId ?? 1)
+    const win = windowOf(Date.now())
+    const bizDate = lo?.bizDate ?? win.bizDate
+    const timeWindow = lo?.timeWindow ?? win.timeWindow
     // 配送链路进行中：详情附配送任务（骑手卡/取餐码/时间轴数据源）
     const inFulfill = status === 'READY_FOR_PICKUP' || status === 'DELIVERING' || status === 'DELIVERED'
     return {
@@ -818,8 +894,8 @@ export function handle(
         delivery_point_id: 1,
         delivery_point_name: '东区 3 栋南门',
         delivery_point_geo: '113.93642,22.54601',
-        biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
-        time_window: '11:00-11:30',
+        biz_date: bizDate,
+        time_window: timeWindow,
         status,
         take_type: lo?.takeType ?? 'DELIVERY',
         version: 0,
@@ -827,7 +903,7 @@ export function handle(
         packing_fee_cents: 100,
         delivery_fee_cents: 200,
         total_cents: lo?.totalCents ?? 1600,
-        promise_window: '11:00-11:30',
+        promise_window: timeWindow,
         pay_deadline: iso(dayjs().add(10, 'minute')),
         cancel_reason: null,
         created_at: lo?.createdAt ?? iso(dayjs()),

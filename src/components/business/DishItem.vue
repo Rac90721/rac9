@@ -107,6 +107,8 @@ const addDisabled = computed(() => soldOut.value || props.quantity >= max.value)
   display: flex;
   align-items: flex-start;
   padding: var(--app-space-3) var(--app-space-4);
+  background: var(--app-grad-card); // v6 R2 D-03：菜品卡柔和渐变底
+
 
   &--sold-out {
     .dish-item__img img {

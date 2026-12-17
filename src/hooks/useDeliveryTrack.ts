@@ -44,7 +44,7 @@ export function useDeliveryTrack(orderId: number | Ref<number>) {
 
   // ---------- 数据源 ----------
   const { data: detail, loading, error, refresh: refreshDetail } = useRequest(getOrderDetail, {
-    defaultParams: [id.value],
+    defaultParams: () => [id.value],
     refreshDeps: [id],
   })
 

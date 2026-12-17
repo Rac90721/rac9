@@ -268,7 +268,7 @@ const activeTab = ref(0)
 
 // ---------- 菜单数据 ----------
 const { data: menu, loading, error, refresh } = useRequest(getShopMenu, {
-  defaultParams: [shopId.value],
+  defaultParams: () => [shopId.value],
   refreshDeps: [shopId],
 })
 
@@ -500,6 +500,9 @@ interface SkuTarget {
 
 const skuPopupShow = ref(false)
 const skuTarget = ref<SkuTarget | null>(null)
+
+/** 购物车弹层开关（v6 R2：显式声明，修复模板写入非响应式导致弹层不打开） */
+const cartPopupShow = ref(false)
 
 /** 分组数据：优先取 menu.skuGroups（后端未来扩展）；缺失时降级单组「规格」 */
 function groupsOf(entry: GroupEntry): SkuGroup[] {

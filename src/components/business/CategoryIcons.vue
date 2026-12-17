@@ -88,11 +88,14 @@ function catImageOf(category: HomeCategory): string {
 }
 
 function onClick(category: HomeCategory): void {
-  // v6（K2）：金刚区 8 项逐个可点 → 搜索页带 keyword + kind；「全部」= 全店（keyword=全部 放行）
-  const keyword = category.keyword || category.text || '全部'
-  const query: Record<string, string> = { keyword }
-  if (category.key !== 'all') query.kind = category.text
-  void router.push({ path: '/student/search', query })
+  // v6（K2）：金刚区 8 项逐个可点 → 搜索页带 keyword + kind；
+  // 「全部」不带 keyword（D-14）：scope=all 让搜索页直接展示全部店铺（56 家）
+  if (category.key === 'all') {
+    void router.push({ path: '/student/search', query: { scope: 'all' } })
+    return
+  }
+  const keyword = category.keyword || category.text
+  void router.push({ path: '/student/search', query: { keyword, kind: category.text } })
 }
 </script>
 

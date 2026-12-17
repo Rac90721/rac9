@@ -8,13 +8,13 @@ import {
 } from '@/constants/dishImage'
 
 describe('DISH_ART_KEYS / DISH_ART_RULES：29 张品类图台账', () => {
-  it('29 个 key 且无重复', () => {
-    expect(DISH_ART_KEYS).toHaveLength(29)
-    expect(new Set(DISH_ART_KEYS).size).toBe(29)
+  it('33 个 key 且无重复', () => {
+    expect(DISH_ART_KEYS).toHaveLength(33)
+    expect(new Set(DISH_ART_KEYS).size).toBe(33)
   })
 
-  it('规则表覆盖全部 29 个 key', () => {
-    expect(DISH_ART_RULES).toHaveLength(29)
+  it('规则表覆盖全部 33 个 key', () => {
+    expect(DISH_ART_RULES).toHaveLength(33)
     expect(new Set(DISH_ART_RULES.map((r) => r.art))).toEqual(new Set(DISH_ART_KEYS))
   })
 

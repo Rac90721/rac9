@@ -1,11 +1,11 @@
 #!/usr/bin/env python
-"""v6 素材管道：主理人 ImageGen 24+5 张品类菜品图（v6-assets-gen/dish-*.png）
+"""v6 素材管道：主理人 ImageGen 33 张品类菜品图（v6-assets-gen/dish-*.png）
 → 前端素材位 `src/assets/images/dishes/gen-*.webp`（288×288 q64，≈10KB/张）。
 
 - 来源：`D:/外卖平台/v6-assets-gen/dish-{name}.png`（2048² PNG，~5.5MB/张）
 - 输出：`src/assets/images/dishes/gen-{name}.webp`，key 与 `localImages` glob 去扩展名后的
   `dishes/gen-{name}` 一致（`constants/dishImage.ts` 的 `DISH_ART_KEYS` 使用该命名）
-- 预算：29 张合计 ≤0.30MB（K21 dist ≤ v5×1.30；单张 ≤18KB）
+- 预算：33 张合计 ≤0.36MB（K21 dist ≤ v5×1.30；单张 ≤18KB）
 
 用法：python scripts/build-assets-v6.py
 """
@@ -35,8 +35,12 @@ NAMES: list[str] = [
     "daily",
     "fried-chicken",
     "fries",
+    "fruit-berry",
+    "fruit-box",
     "fruit-cup",
+    "fruit-mango",
     "fruit-platter",
+    "fruit-watermelon",
     "fruit-tea",
     "gaifan",
     "gongbao",

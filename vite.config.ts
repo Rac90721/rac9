@@ -18,6 +18,10 @@ export default defineConfig({
     // 无后端演示：dev 环境 API Mock（VITE_DEV_MOCK=true 时启用，联调改为 false）
     devMockPlugin(),
   ],
+  build: {
+    // v6 R2：避免极小素材（gen-daily 2.3KB）被内联成 data URI（QA K3 要求 img.src 可识别 gen-* 文件名）
+    assetsInlineLimit: 1024,
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

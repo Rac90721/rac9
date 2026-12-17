@@ -21,6 +21,12 @@
 
       <div v-else class="cart-popup__list">
         <div v-for="line in lines" :key="line.skuId" class="cart-popup__line">
+          <!-- v6 R2 K3-f：购物车行商品图（第 4 处同源 resolveDishImage） -->
+          <AppImage
+            :src="resolveDishImage(line.productName ?? line.skuName)"
+            :alt="line.skuName"
+            class="cart-popup__img"
+          />
           <div class="cart-popup__info">
             <div class="cart-popup__name app-ellipsis">{{ line.skuName }}</div>
             <div class="cart-popup__price">
@@ -55,7 +61,9 @@
 
 <script setup lang="ts">
 import { showConfirmDialog } from 'vant'
+import AppImage from '@/components/common/AppImage.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import { resolveDishImage } from '@/constants/dishImage'
 import Money from '@/components/common/Money.vue'
 import type { CartLine } from '@/store/cart'
 
@@ -127,6 +135,21 @@ function onClear(): void {
 
     &:last-child {
       border-bottom: none;
+    }
+  }
+
+  &__img {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    margin-right: var(--app-space-2);
+    border-radius: var(--app-radius-md);
+    overflow: hidden;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
   }
 

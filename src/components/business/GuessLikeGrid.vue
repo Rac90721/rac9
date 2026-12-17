@@ -50,6 +50,16 @@
               <span v-if="item.originalPriceCents" class="guess-like__original">
                 {{ formatCents(item.originalPriceCents, { showSymbol: false }) }}
               </span>
+              <!-- v6 R2 D-01：猜你喜欢卡内直接加购（不跳店） -->
+              <button
+                class="guess-like__add"
+                type="button"
+                :disabled="item.soldOut"
+                aria-label="加入购物车"
+                @click.stop="onAddClick(item, $event)"
+              >
+                +
+              </button>
             </div>
             <div class="guess-like__meta">
               <span v-if="item.monthlySales !== null && item.monthlySales !== undefined" class="guess-like__sales">
@@ -73,7 +83,9 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { showToast } from 'vant'
 import AppImage from '@/components/common/AppImage.vue'
+import { useCartStore } from '@/store/cart'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import Money from '@/components/common/Money.vue'
 import { formatCents } from '@/utils/format'
@@ -116,6 +128,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
+const cart = useCartStore()
 
 // ---------- 曝光上报（IntersectionObserver，每项只报一次） ----------
 const cardEls = ref<HTMLElement[]>([])
@@ -195,6 +208,31 @@ onUnmounted(() => {
 function onCardClick(item: GuessLikeItem): void {
   if (item.soldOut) return // 售罄不可点
   void router.push(`/student/shop/${item.shopId}`)
+}
+
+/** v6 R2 D-01：卡内加购（单规格取该品默认 SKU；多规格由引擎给出的最低价可售 SKU 代表） */
+function onAddClick(item: GuessLikeItem, event: MouseEvent): void {
+  event.stopPropagation()
+  if (item.soldOut) return
+  const skuId = item.skuId ?? item.id
+  const result = cart.add(
+    {
+      shopId: item.shopId,
+      skuId,
+      skuName: item.name,
+      productId: skuId,
+      productName: item.name,
+      priceCents: item.priceCents,
+      sellable: item.sellable ?? 99,
+      imageUrl: item.imageUrl,
+    },
+    1,
+  )
+  if (result === 'conflict') {
+    showToast('购物车已有其他档口商品，请先结算或清空')
+    return
+  }
+  showToast('已加入购物车')
 }
 </script>
 
@@ -315,8 +353,33 @@ function onCardClick(item: GuessLikeItem): void {
 
   &__price-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 4px;
+  }
+
+  &__add {
+    width: 26px;
+    height: 26px;
+    margin-left: auto;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 18px;
+    font-weight: var(--app-font-weight-bold);
+    line-height: 1;
+    background: var(--app-gradient-primary);
+    box-shadow: 0 2px 6px rgb(255 107 53 / 30%);
+    cursor: pointer;
+
+    &:disabled {
+      background: var(--app-color-text-4);
+      cursor: not-allowed;
+    }
+
+    &:active {
+      transform: scale(0.92);
+    }
   }
 
   &__original {

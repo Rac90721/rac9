@@ -19,7 +19,7 @@
   --app-color-info-soft: #eaf3fc;
 
   /* v5 Token v2：价格红（三主题恒定价：#FF3B30，不随 primary 变化） */
-  --app-color-price: #ff3b30;
+  --app-color-price: #cf2a1f; /* v6 R2 K17：压深至白底对比 ≥4.5（原 #ff3b30 3.55） */
 
   /* v5 Token v2 新增：琥珀（秒杀角标 / 星级 / 进度条）与营销柔底二号 */
   --app-color-amber: #ffb020;
@@ -29,13 +29,13 @@
   --app-gradient-primary: linear-gradient(135deg, var(--app-color-primary), var(--app-color-primary-deep));
 
   /* 价格红渐变：价格红三主题恒定，不参与主题切换 */
-  --app-gradient-price: linear-gradient(135deg, var(--app-color-primary), #ff3b30);
+  --app-gradient-price: linear-gradient(135deg, var(--app-color-primary), var(--app-color-price));
 
   /* ── 中性色（柔黑系，避免纯黑）── */
   --app-color-text-title: #16181d; /* 大标题强调 */
   --app-color-text-1: #23262c; /* 主文本 */
   --app-color-text-2: #62666d; /* 次级文本 */
-  --app-color-text-3: #8f959e; /* 辅助/占位 */
+  --app-color-text-3: #687080; /* 辅助/占位（v6 R2 K17：白底对比 4.98 ≥4.5，原 #8f959e 3.02） */
   --app-color-text-4: #c0c4cc; /* 禁用 */
 
   /* v5 R2：占位符专用（比 text-4 深一档，白底对比 ≥4:1，解决搜索框 1.3:1 不可见） */

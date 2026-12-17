@@ -1,7 +1,7 @@
 /**
  * v6 菜品图物对应映射（US-01 / R-01）。
  *
- * 29 张品类图（主理人 ImageGen → scripts/build-assets-v6.py → dishes/gen-*.webp）。
+ * 33 张品类图（主理人 ImageGen → scripts/build-assets-v6.py → dishes/gen-*.webp；D-06 追加 4 张水果图）。
  * 规则（硬）：
  * - `resolveDishArt(name, kind?)` 先按**有序关键词**命中（先命中先用），未命中回落类目默认图；
  * - `resolveDishImage(name, kind?)` 返回本地打包后的 `dishes/gen-*` URL（禁止 dish-3/4/5、rice-*、guess-*、shop-*）；
@@ -9,7 +9,7 @@
  */
 import { getLocalImages } from './localImages'
 
-/** 29 张品类图 key（webp 文件 = dishes/gen-{key}.webp） */
+/** 33 张品类图 key（webp 文件 = dishes/gen-{key}.webp） */
 export const DISH_ART_KEYS = [
   'gongbao',
   'huangmenji',
@@ -40,6 +40,10 @@ export const DISH_ART_KEYS = [
   'icecream',
   'daily',
   'oden',
+  'fruit-mango',
+  'fruit-berry',
+  'fruit-watermelon',
+  'fruit-box',
 ] as const
 
 export type DishArtKey = (typeof DISH_ART_KEYS)[number]
@@ -58,11 +62,14 @@ export const DISH_ART_RULES: ReadonlyArray<{ art: DishArtKey; keywords: string[]
   { art: 'fried-chicken', keywords: ['炸鸡', '鸡翅', '鸡腿', '鸡排', '鸡块'] },
   { art: 'fries', keywords: ['薯条', '薯角', '鸡米花', '洋葱圈'] },
   { art: 'milk-tea', keywords: ['奶茶', '珍珠', '奶盖', '波霸', '奶绿'] },
-  { art: 'fruit-tea', keywords: ['果茶', '柠檬茶', '水果茶', '杨枝甘露', '百香果'] },
+  { art: 'fruit-mango', keywords: ['杨枝甘露', '芒果'] },
+  { art: 'fruit-watermelon', keywords: ['西瓜', '哈密瓜'] },
+  { art: 'fruit-box', keywords: ['什锦', '水果盒', '果切', '果盒'] },
+  { art: 'fruit-tea', keywords: ['果茶', '柠檬茶', '水果茶', '百香果'] },
   { art: 'coffee', keywords: ['咖啡', '拿铁', '美式', '摩卡'] },
   { art: 'water', keywords: ['矿泉水', '纯净水', '饮用水'] },
   { art: 'cola', keywords: ['可乐', '汽水', '雪碧', '气泡水', '芬达'] },
-  { art: 'fruit-platter', keywords: ['水果拼盘', '果切', '果盘'] },
+  { art: 'fruit-platter', keywords: ['水果拼盘', '果盘'] },
   { art: 'fruit-cup', keywords: ['水果捞', '酸奶杯', '酸奶'] },
   { art: 'snack-chips', keywords: ['薯片', '爆米花', '虾条'] },
   { art: 'snack-nuts', keywords: ['坚果', '果干', '瓜子', '花生'] },
@@ -73,6 +80,7 @@ export const DISH_ART_RULES: ReadonlyArray<{ art: DishArtKey; keywords: string[]
   { art: 'cake', keywords: ['蛋糕', '慕斯', '提拉米苏', '瑞士卷'] },
   { art: 'bread', keywords: ['面包', '吐司', '可颂', '贝果'] },
   { art: 'icecream', keywords: ['冰淇淋', '雪糕', '圣代', '甜筒'] },
+  { art: 'fruit-berry', keywords: ['草莓', '蓝莓'] },
   { art: 'daily', keywords: ['纸巾', '湿巾', '日用', '垃圾袋', '洗发水', '牙膏', '电池', '口罩'] },
   { art: 'oden', keywords: ['关东煮', '烤肠', '鱼丸', '萝卜'] },
 ]
@@ -97,7 +105,7 @@ export const KIND_COVER_POOL: Record<string, DishArtKey[]> = {
   面食: ['beef-noodle', 'mixed-noodle', 'wonton'],
   奶茶: ['milk-tea', 'fruit-tea', 'coffee'],
   炸鸡: ['fried-chicken', 'burger', 'fries'],
-  水果: ['fruit-platter', 'fruit-cup'],
+  水果: ['fruit-platter', 'fruit-cup', 'fruit-mango', 'fruit-berry', 'fruit-watermelon', 'fruit-box'],
   零食: ['snack', 'snack-chips', 'snack-nuts', 'icecream'],
   饮品: ['water', 'cola', 'fruit-tea', 'coffee'],
   便利店: ['snack', 'snack-chips', 'snack-nuts', 'water', 'cola', 'icecream', 'daily', 'oden', 'bread', 'cake'],
