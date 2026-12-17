@@ -81,6 +81,10 @@ test('首页：图片 100% 加载 / 无永久骨架 / 首屏 4 视觉块 / 到�
   const eta = page.locator('.eta-clock').first()
   await expect(eta).toBeVisible()
   await expect(eta).toContainText(/\d{2}:\d{2}/)
+  // v5 R2 D-09：到楼时刻必须带楼栋（未选交付点时用列表首个交付点兜底）
+  await expect(eta).toContainText('送到 ·')
+  // v5 R2 D-08：aria-label 不能是 [object Object]
+  expect(await eta.getAttribute('aria-label')).toMatch(/到楼时刻 \d{2}:\d{2}/)
 
   // 猜你喜欢默认折叠（一屏一主），DOM 保留
   expect(await page.locator('.home__guess-toggle').count()).toBe(1)
@@ -105,6 +109,18 @@ test('档口：起售价 ¥9.00 起 / 无 ¥0.00 / 图片全加载 / 空态与�
   expect(shopStats.total).toBeGreaterThanOrEqual(3)
   expect(shopStats.broken).toBe(0)
 
+  // v5 R2 D-03：档口 16:9 头图（`/shops/{id}/menu` 下发 image_url → hero 实拍，不再是纯渐变块）
+  const hero = await page.evaluate(() => {
+    const img = document.querySelector('.menu-page__hero img') as HTMLImageElement | null
+    return img ? { ok: img.complete && img.naturalWidth > 0, src: img.currentSrc } : null
+  })
+  expect(hero, '档口 hero 头图应渲染').not.toBeNull()
+  expect(hero?.ok).toBe(true)
+
+  // v5 R2 D-14：同一菜品不得跨分组重复出现
+  const dishNames = await page.locator('.dish-item__name').allInnerTexts()
+  expect(new Set(dishNames).size).toBe(dishNames.length)
+
   // 另外两家档口同样无 ¥0.00
   for (const shopId of [2, 3]) {
     await page.goto(`/#/student/shop/${shopId}`)
@@ -123,6 +139,8 @@ test('搜索：双 Tab 结果 + 空结果兜底（热词/猜你想吃）+ 输入
   // K4-①：搜「奶茶」商品 Tab ≥ 1 条
   await page.goto('/#/student/search?keyword=奶茶')
   await expect(page.getByText(/商品 \d+/)).toBeVisible()
+  // v5 R2 D-07：带词直达结果时联想面板不得滞留同屏
+  expect(await page.locator('.search-page__suggest-item').count()).toBe(0)
   await page.getByText(/商品 \d+/).click()
   await expect
     .poll(async () => page.locator('.search-page__product').count(), { timeout: 10_000 })
@@ -221,8 +239,10 @@ test('下单链路：console 0 错 + 站牌 5 站 + 实付明细 + 准时宝 + �
   await expect(page.locator('.pay-breakdown')).toBeVisible()
   await expect(page.locator('.pay-breakdown')).toContainText('实付')
 
-  // K11-⑤：准时宝两态凭证
+  // K11-⑤：准时宝两态凭证（v5 R2 D-01：未送达一律「保障中」，绝不提前报「已赔付」）
   await expect(page.locator('.promise-card--proof')).toBeVisible()
+  await expect(page.locator('.promise-card--proof')).toContainText('保障中')
+  await expect(page.locator('.promise-card--proof')).not.toContainText('已赔付')
 
   // K14：订单详情页到楼时刻
   await expect(page.locator('.eta-clock').first()).toContainText(/\d{2}:\d{2}/)
@@ -280,4 +300,81 @@ test('下单链路：console 0 错 + 站牌 5 站 + 实付明细 + 准时宝 + �
   }
 
   expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('桌面端（1280×800）：AdminLayout 字号/两栏正常（v5 R2 D-04 回归）', async ({ page }) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  await page.goto('/#/login')
+  await page.getByText('商家登录').click()
+  await page.getByRole('button', { name: '一键填入商家测试账号' }).click()
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page).toHaveURL(/\/admin\/orders/)
+  await expect(page.locator('.admin-layout__main')).toBeVisible()
+
+  // tokens.css 若被 px→vw 转换，1280 宽下 h2 会放大到 ~65px、页签 ~46px（D-04 崩坏现象）
+  const title = page.locator('.admin-layout__main h2, h2').first()
+  const titleSize = await title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(titleSize).toBeLessThanOrEqual(26)
+
+  const tabSize = await page
+    .locator('.van-tab')
+    .first()
+    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  expect(tabSize).toBeLessThanOrEqual(18)
+
+  // 侧栏仍为固定 px 两栏（200px 左右）
+  const side = await page.locator('.admin-layout__side').boundingBox()
+  expect(side?.width ?? 0).toBeGreaterThan(180)
+  expect(side?.width ?? 0).toBeLessThan(240)
+
+  // 操作按钮完整可点（不再被裁切）
+  const actionBtn = page.getByRole('button', { name: '接单' }).first()
+  if ((await actionBtn.count()) > 0) {
+    const box = await actionBtn.boundingBox()
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(28)
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(36)
+    await expect(actionBtn).toBeEnabled()
+  }
+
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('K13 订单页断网：错误态 + 重新加载恢复（v5 R2 D-02 回归）', async ({ page }) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+
+  // 先登录（登录请求仍走 mock）
+  await page.goto('/#/login')
+  await page.getByText('密码登录').click()
+  await page.getByPlaceholder('请输入手机号').fill('13800000001')
+  await page.getByPlaceholder('请输入口令（8 位以上）').fill('student-1-2026')
+  await page.locator('.van-checkbox').click()
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page).not.toHaveURL(/\/login/)
+
+  // 订单相关请求全部断网（后注册的 route 优先匹配）
+  const blockPattern = '**/api/v1/orders**'
+  await page.route(blockPattern, (route) => route.abort())
+  await page.goto('/#/student/orders')
+
+  // D-02：首屏失败必须出现错误态 + 「重新加载」（旧实现在 catch 里吞异常 → 只显示空态）
+  await expect(page.locator('.app-state--error')).toBeVisible()
+  await expect(page.getByRole('button', { name: '重新加载' })).toBeVisible()
+  expect(await page.locator('.app-state--empty').count()).toBe(0)
+
+  // 恢复网络 + 点重试 → 错误态消失，回到正常列表/空态
+  await page.unroute(blockPattern)
+  await page.getByRole('button', { name: '重新加载' }).click()
+  await expect(page.locator('.app-state--error')).toHaveCount(0)
+  await expect(page.locator('.orders-page')).toBeVisible()
+
+  // 断网场景下浏览器必然打印「Failed to load resource: net::ERR_FAILED」——这是被拦截请求的正常回显，
+  // 不计入「应用报错」；只要求无未捕获 pageerror、无应用层 console.error。
+  expect(
+    errors.filter((e) => !/Failed to load resource|net::ERR_/.test(e)),
+    errors.join('\n'),
+  ).toEqual([])
 })

@@ -85,8 +85,8 @@ function onPick(item: FlashSaleItem): void {
 .flash-sale {
   margin: var(--app-space-3) var(--app-space-3) 0;
   padding: var(--app-space-3) var(--app-space-2);
-  background: var(--app-color-bg-card);
-  border-radius: var(--app-radius-lg);
+  background: linear-gradient(180deg, var(--app-color-primary-soft-2), var(--app-color-bg-card) 70%);
+  border-radius: var(--app-radius-xl);
   box-shadow: var(--app-shadow-card);
 
   &__head {

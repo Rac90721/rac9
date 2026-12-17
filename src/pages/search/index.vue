@@ -12,6 +12,7 @@
           autofocus
           background="transparent"
           @search="onSearchSubmit"
+          @focus="onSearchFocus"
         />
       </template>
     </van-nav-bar>
@@ -340,9 +341,16 @@ const syncSuggestWord = useDebounceFn((word: string) => {
 
 watch(keyword, (value) => {
   const word = value.trim()
-  suggestOpen.value = word !== ''
+  // v5 R2 D-07：只有「正在输入（与已提交词不同）」才弹联想；带词直达结果时面板不滞留同屏
+  suggestOpen.value = word !== '' && word !== submittedWord.value
   void syncSuggestWord(word)
 })
+
+/** 重新聚焦输入框时才再次弹出联想（带词直达结果后的默认态保持收起） */
+function onSearchFocus(): void {
+  const word = keyword.value.trim()
+  if (word !== '' && word !== submittedWord.value) suggestOpen.value = true
+}
 
 const suggestions = computed<string[]>(() => {
   const pool = [

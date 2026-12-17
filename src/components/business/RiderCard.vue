@@ -145,6 +145,7 @@ function onCallPlaceholder(): void {
 <style scoped lang="scss">
 .rider-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   padding: var(--app-space-3) var(--app-space-4);
   background: var(--app-color-bg-card);
@@ -246,16 +247,18 @@ function onCallPlaceholder(): void {
     }
   }
 
+  // v5 R2 D-12：窄屏（390）下不再三列挤压——隐私号转接按钮整行落到卡片底部
   &__call {
     display: flex;
-    flex-shrink: 0;
+    flex-basis: 100%;
     align-items: center;
-    max-width: 132px;
-    padding: 8px 12px;
+    justify-content: center;
+    margin-top: var(--app-space-3);
+    padding: 9px 12px;
     border: 1px solid var(--app-color-primary);
     border-radius: var(--app-radius-pill);
     color: var(--app-color-primary-deep);
-    font-size: var(--app-font-xs);
+    font-size: var(--app-font-sm);
     line-height: 1.2;
     background: var(--app-color-primary-soft-2);
     cursor: pointer;

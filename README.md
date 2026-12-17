@@ -161,6 +161,13 @@ pnpm build            # 生产构建（含类型检查）
   ① 骑手星级评价（`localStorage: campus_rider_rate_v5`）② 服务工单时间轴（`localStorage: campus_tickets_v5`，工单号本地生成）
   ③ 准时宝超时赔付两态（按订单时段推导）④ 骑手「隐私号转接」占位（不展示任何真实手机号）⑤ 搜索联想（本地热词 + 名称包含匹配）。
 - 自取：**仅配送，自取待开放**；首页履约切换只做口径说明，不做自取链路。
+- 「敬请期待 / 暂未开放」逐条登记（v5 R2 D-16，共 6 处，均为演示级占位、非缺陷）：
+  1. `components/business/FulfillSwitch.vue` 自取档位（角标「敬请期待」+ toast「自取暂未开放」）—— 后端 `take_type` 仅配送；
+  2. `components/business/HomeBanner.vue` 不可用 Banner 的 toast「活动即将上线」—— 当前 3 条 Banner 全部 `available: true`，为容错分支；
+  3. `pages/user/index.vue` 校园卡充值入口（敬请期待）+ 宫格「发票助手」toast（`comingSoon`）；
+  4. `pages/user/membership/index.vue` 会员红包权益行（敬请期待）；
+  5. `components/business/SigninCalendar.vue` 漏签补签说明（补签功能敬请期待）；
+  6. `pages/Placeholder.vue` 运营端占位页（`/ops`）。
 
 - 契约基线：**后端全量源码 d1d8dd7 逐行核对**（17 控制器），前端已收敛**零差异**；搜索/评价/券/推荐/CMS/客服/上传/栏目/时段/对账全部接真实接口。
 - V6 后端增量（模拟履约/搜索补列/种子图）：本地 B 路径已重建（`deliverables-v4/app/backend`），团队 5 提交 patch 到手即替换。

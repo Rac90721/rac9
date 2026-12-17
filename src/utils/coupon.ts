@@ -33,6 +33,15 @@ export function bestCouponFor(coupons: Coupon[], itemAmountCents: number): Coupo
   })
 }
 
+/**
+ * 可用的已领券（v5 R2 D-11）：`OWNED` 且满足当前商品小计门槛。
+ * 结算页券行在「无可用券」时不得再显示「N 张可用」（旧实现用全部已领券计数，
+ * 与 label「暂无可用优惠券」自相矛盾）。
+ */
+export function usableCouponsOf(coupons: Coupon[], itemAmountCents: number): Coupon[] {
+  return coupons.filter((c) => c.status === 'OWNED' && isCouponApplicable(c, itemAmountCents))
+}
+
 /** 券是否满足使用门槛（按商品小计判定，不含打包/配送费） */
 export function isCouponApplicable(
   coupon: Pick<Coupon, 'amountCents' | 'minOrderCents'>,

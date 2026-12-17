@@ -25,9 +25,9 @@
           <EtaClock
             class="track-page__eta"
             compact
-            :eta-minutes="etaMinutes"
+            :now="etaBaseMs"
+            :eta-minutes="0"
             :delivery-point-name="detail.order.deliveryPointName ?? null"
-            :fallback-time="etaFallbackTime"
           />
         </div>
       </div>
@@ -55,6 +55,7 @@
           <StationBoard
             :status="detail.order.status"
             :task-status="tracking?.taskStatus ?? detail.deliveryTask?.status ?? null"
+            :now-ms="stationBaseMs"
           />
         </div>
 
@@ -162,7 +163,7 @@ import { showToast } from 'vant'
 import { useDeliveryTrack } from '@/hooks/useDeliveryTrack'
 import { useShopStore } from '@/store/shop'
 import { formatTime } from '@/utils/format'
-import { etaMinutesFromWindow } from '@/utils/eta'
+import { promiseWindowRange } from '@/utils/promise'
 import { parseGeoString } from '@/utils/geo'
 import {
   AmapRoute,
@@ -257,14 +258,18 @@ const distanceEtaText = computed(() => {
   return text[status] ?? '等待派单'
 })
 
-/** v5 签名件：到楼时刻（承诺送达窗末端兜底；有路线时长时优先用路线分钟数） */
-const etaFallbackTime = computed(() => detail.value?.order.promiseWindow?.split('-')[1] ?? null)
-const etaMinutes = computed(() => {
-  const fromRoute = routeInfo.value?.durationSeconds
-  if (fromRoute && fromRoute > 0) return Math.max(1, Math.ceil(fromRoute / 60))
-  const remain = etaMinutesFromWindow(detail.value?.order.promiseWindow ?? null, Date.now())
-  return remain === null ? 25 : Math.max(1, remain)
-})
+/** v5 R2 D-13：跟踪页时间与「配送时段」同基准（订单 bizDate 的承诺窗），不再出现两套时刻 */
+const promiseRange = computed(() =>
+  promiseWindowRange({
+    bizDate: detail.value?.order.bizDate ?? null,
+    promiseWindow: detail.value?.order.promiseWindow ?? null,
+    timeWindow: detail.value?.order.timeWindow ?? null,
+  }),
+)
+/** 到楼时刻基准 = 承诺窗末端（业务日期） */
+const etaBaseMs = computed(() => promiseRange.value.endMs ?? Date.now())
+/** 站牌推演基准 = 配送时段起点（业务日期） */
+const stationBaseMs = computed(() => promiseRange.value.startMs ?? undefined)
 
 async function onCallShop(): Promise<void> {
   // V3 shop.phone 已返回：从门店缓存取号拨出（H5 tel: 链接）；无号降级提示
@@ -287,6 +292,9 @@ function goBack(): void {
 <style scoped lang="scss">
 .track-page {
   min-height: 100vh;
+
+  // v5 R2 D-05：底部留白，悬浮客服钮不压住「联系档口」与卡片刻度
+  padding-bottom: 96px;
   background: var(--app-color-bg-page);
 
   &__head {

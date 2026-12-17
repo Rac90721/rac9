@@ -33,13 +33,13 @@ ASSETS: list[tuple[str, str, int, int, int, int]] = [
     ("shops/shop-2", "shop-2.jpg", 200, 200, 74, 16),
     ("shops/shop-3", "shop-3.jpg", 200, 200, 74, 16),
     # ── 菜品 ──
-    ("dishes/dish-3", "rice-a.jpg", 220, 220, 74, 16),
+    ("dishes/dish-3", "shop-6.jpg", 220, 220, 74, 16),
     ("dishes/dish-4", "soda.jpg", 220, 220, 74, 16),
     ("dishes/dish-5", "milk-tea.jpg", 220, 220, 74, 16),
     # ── 秒杀（2:3 竖图）──
-    ("misc/flash-1", "rice-a.jpg", 240, 336, 72, 22),
+    ("misc/flash-1", "shop-6.jpg", 240, 336, 72, 22),
     ("misc/flash-2", "milk-tea.jpg", 240, 336, 72, 22),
-    ("misc/flash-3", "noodles-a.jpg", 240, 336, 72, 22),
+    ("misc/flash-3", "shop-7.jpg", 240, 336, 72, 22),
     ("misc/flash-4", "fries.jpg", 240, 336, 72, 22),
     # ── 猜你喜欢 ──
     ("misc/guess-0", "burger.jpg", 320, 384, 70, 24),

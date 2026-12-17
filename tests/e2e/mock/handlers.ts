@@ -5,7 +5,7 @@
  * 数据对齐 V3 后端真实响应契约（snake_case 行 + camelCase 手工字段混用、non_null 语义）。
  */
 import dayjs from 'dayjs'
-import { DISH_IMAGES, REVIEW_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
+import { BANNER_IMAGES, DISH_IMAGES, REVIEW_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
 
 /** 商品搜索种子（批次 1：/search/products 与店内搜索共用，对齐菜单域商品） */
 const SEARCH_PRODUCT_SEEDS = [
@@ -208,11 +208,12 @@ export function handle(
   }
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/menu$/.test(path)) {
     const shopId = Number(path.match(/shops\/(\d+)/)?.[1] ?? 1)
+    // v5 R2 D-03：菜单域同样下发门店封面（v5 档口 hero 头图数据源；键名对齐 /shops 的 image_url）
     const shop = [
-      { id: 1, name: '第一食堂快餐', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '欢迎光临！出餐高峰期约 15 分钟，请耐心等候～', rating: 4.8, monthly_sales: 326 },
-      { id: 2, name: '二食堂套餐窗口', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '本窗口支持微辣/中辣/特辣，米饭可免费续', rating: 4.6, monthly_sales: 512 },
-      { id: 3, name: '校园便利店', packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, announcement: '24 小时营业，夜宵补给站', rating: 4.9, monthly_sales: 1203 },
-    ][shopId - 1] ?? { id: shopId, name: '档口', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: null, rating: null, monthly_sales: null }
+      { id: 1, name: '第一食堂快餐', image_url: SHOP_COVERS[1], packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '欢迎光临！出餐高峰期约 15 分钟，请耐心等候～', rating: 4.8, monthly_sales: 326 },
+      { id: 2, name: '二食堂套餐窗口', image_url: SHOP_COVERS[2], packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '本窗口支持微辣/中辣/特辣，米饭可免费续', rating: 4.6, monthly_sales: 512 },
+      { id: 3, name: '校园便利店', image_url: SHOP_COVERS[3], packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, announcement: '24 小时营业，夜宵补给站', rating: 4.9, monthly_sales: 1203 },
+    ][shopId - 1] ?? { id: shopId, name: '档口', image_url: null, packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: null, rating: null, monthly_sales: null }
     // 二期 1-2：SKU 分组演示（多组联动：辣度/杯型/冰量/加料；真实后端无分组字段时前端降级单组）
     return {
       shop: { ...shop, status: 'OPEN' },
@@ -260,9 +261,10 @@ export function handle(
       // 栏目分组元数据（批次 G2：仅 1 号店有 → 演示 sections 分组；2/3 号店键消失 → 回退 category）
       ...(shopId === 1
         ? {
+            // v5 R2 D-14：一个商品只挂一个栏目（原 5 同时挂「招牌套餐」「饮品」→ 菜单同菜品重复出现）
             sections: [
               { id: 1, name: '招牌套餐', sort: 1, product_ids: [3, 5] },
-              { id: 2, name: '饮品', sort: 2, product_ids: [5] },
+              { id: 2, name: '饮品', sort: 2, product_ids: [4] },
             ],
           }
         : {}),
@@ -354,8 +356,10 @@ export function handle(
   if (method === 'GET' && path === '/api/v1/cms/home') {
     return {
       banners: [
-        { id: 'banner-1', title: '开学季满减风暴', subtitle: '满 20 减 5 · 全场通用', image_url: SHOP_COVERS[1], gradient: ['#FF6B35', '#FF9A3D'], link: '/student/search?keyword=套餐', available: true },
-        { id: 'banner-2', title: '奶茶第二杯半价', subtitle: '下午茶能量补给', image_url: SHOP_COVERS[2], gradient: ['#FF9A3D', '#FFC53D'], link: '/student/search?keyword=奶茶', available: true },
+        // v5 R2 D-03：Banner 改用 banners/banner-*（原用门店封面 → banners 三张素材零生效）
+        { id: 'banner-1', title: '开学季立减', subtitle: '满 20 减 5 · 全场通用', image_url: BANNER_IMAGES.banner1, gradient: ['#FF6B35', '#FF9A3D'], link: '/student/search?keyword=套餐', available: true },
+        { id: 'banner-2', title: '奶茶半价', subtitle: '下午茶能量补给', image_url: BANNER_IMAGES.banner2, gradient: ['#FF9A3D', '#FFC53D'], link: '/student/search?keyword=奶茶', available: true },
+        { id: 'banner-3', title: '夜宵补给', subtitle: '便利店 24 小时营业', image_url: BANNER_IMAGES.banner3, gradient: ['#FF9F43', '#F0719B'], link: '/student/shop/3', available: true },
       ],
       kingkong: [],
     }

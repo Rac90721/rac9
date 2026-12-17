@@ -124,7 +124,7 @@ export const GUESS_LIKE_ITEMS: GuessLikeItem[] = [
 export const HOME_BANNERS: HomeBannerItem[] = [
   {
     id: 'banner-1',
-    title: '开学季 · 首单立减',
+    title: '开学季立减',
     subtitle: '新同学第一单 享满 20 减 5',
     imageUrl: BANNER_IMAGES.banner1,
     gradient: ['#FF7D3C', '#FF5A1F'],
@@ -133,7 +133,7 @@ export const HOME_BANNERS: HomeBannerItem[] = [
   },
   {
     id: 'banner-2',
-    title: '二食堂 · 午餐时段',
+    title: '午餐时段',
     subtitle: '11:00-11:30 限量窗口开放',
     imageUrl: BANNER_IMAGES.banner2,
     gradient: ['#FF9F43', '#F0719B'],
@@ -142,7 +142,7 @@ export const HOME_BANNERS: HomeBannerItem[] = [
   },
   {
     id: 'banner-3',
-    title: '便利店 · 夜宵补给',
+    title: '夜宵补给',
     subtitle: '宿舍楼下的深夜食堂',
     imageUrl: BANNER_IMAGES.banner3,
     gradient: ['#6E8EF7', '#4A6CF0'],

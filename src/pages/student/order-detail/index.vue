@@ -22,13 +22,13 @@
             {{ countdownText }}
           </span>
         </div>
-        <!-- v5 签名件：到楼时刻（按承诺送达窗推演） -->
+        <!-- v5 签名件：到楼时刻（以业务日期承诺窗末端为准，与「配送时段」自洽） -->
         <EtaClock
           v-else
           compact
-          :eta-minutes="etaMinutes"
+          :now="etaBaseMs"
+          :eta-minutes="0"
           :delivery-point-name="detail.order.deliveryPointName ?? null"
-          :fallback-time="etaFallbackTime"
         />
       </div>
 
@@ -37,6 +37,7 @@
         <StationBoard
           :status="detail.order.status"
           :task-status="detail.deliveryTask?.status ?? null"
+          :now-ms="stationBaseMs"
         />
       </div>
 
@@ -281,7 +282,7 @@ import {
   timelineActorTextOf,
 } from '@/constants/enums'
 import { formatCents, formatTime } from '@/utils/format'
-import { etaMinutesFromWindow } from '@/utils/eta'
+import { deliveredAtOfTimeline, promiseStateOf, promiseWindowRange } from '@/utils/promise'
 import { getRecommendations } from '@/api/recommend'
 import {
   AppState,
@@ -343,16 +344,21 @@ async function onUrge(): Promise<void> {
   }
 }
 
-/** 超时判定：已过承诺送达窗且订单未完成（演示赔付口径） */
-const isPromiseLate = computed(() => {
-  const order = detail.value?.order
-  if (!order?.promiseWindow || isFinished.value) return false
-  const [hh, mm] = order.promiseWindow.split('-')[1]?.split(':').map(Number) ?? []
-  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return false
-  const end = new Date()
-  end.setHours(hh, mm, 0, 0)
-  return Date.now() > end.getTime()
-})
+/**
+ * 超时赔付判定（v5 R2 D-01 修复）：
+ * 以订单 `bizDate` 为基准 + 只有**已送达**才可能判超时 → 下午/晚间打开不会误报「已赔付」。
+ * 判定本身在 utils/promise.ts（纯函数、可单测）。
+ */
+const promiseState = computed(() =>
+  promiseStateOf({
+    bizDate: detail.value?.order.bizDate ?? null,
+    promiseWindow: detail.value?.order.promiseWindow ?? null,
+    timeWindow: detail.value?.order.timeWindow ?? null,
+    status: detail.value?.order.status ?? '',
+    deliveredAt: deliveredAtOfTimeline(detail.value?.timeline ?? null),
+  }),
+)
+const isPromiseLate = computed(() => promiseState.value === 'late')
 
 // ---------- 为你推荐（批次 4：V5 个性化推荐；空/失败整块隐藏，静默不打扰） ----------
 const { data: recommendData, run: recommendRun } = useRequest(getRecommendations, { manual: true })
@@ -435,12 +441,18 @@ function afterSaleStepsOf(status: string): Array<{ key: string; text: string; do
 // ---------- 操作 ----------
 const { reordering, reorder } = useReorder()
 
-/** v5：到楼时刻（承诺送达窗末端兜底 + 剩余分钟推演） */
-const etaFallbackTime = computed(() => detail.value?.order.promiseWindow?.split('-')[1] ?? null)
-const etaMinutes = computed(() => {
-  const remain = etaMinutesFromWindow(detail.value?.order.promiseWindow ?? null, Date.now())
-  return remain === null ? 25 : Math.max(1, remain)
-})
+/** v5 R2 D-13：详情页时间统一以订单 `bizDate` 的承诺窗为基准（不再拿「今天此刻」硬比） */
+const promiseRange = computed(() =>
+  promiseWindowRange({
+    bizDate: detail.value?.order.bizDate ?? null,
+    promiseWindow: detail.value?.order.promiseWindow ?? null,
+    timeWindow: detail.value?.order.timeWindow ?? null,
+  }),
+)
+/** 到楼时刻基准 = 承诺窗末端（业务日期） */
+const etaBaseMs = computed(() => promiseRange.value.endMs ?? Date.now())
+/** 站牌推演基准 = 配送时段起点（业务日期） */
+const stationBaseMs = computed(() => promiseRange.value.startMs ?? undefined)
 
 /** v5 N3：服务工单入口（工单页按订单聚合，无工单时当场新建） */
 function goSupportTicket(): void {
@@ -495,7 +507,7 @@ function goBack(): void {
 <style scoped lang="scss">
 .order-detail {
   min-height: 100vh;
-  padding-bottom: 90px;
+  padding-bottom: 132px; // 底栏 + 悬浮客服钮避让（D-05）
   background: var(--app-color-bg-page);
 
   &__status {

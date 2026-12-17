@@ -4,7 +4,7 @@
     :class="{ 'eta-clock--compact': compact, 'eta-clock--open': expanded }"
     role="button"
     tabindex="0"
-    :aria-label="`到楼时刻 ${text}`"
+    :aria-label="`到楼时刻 ${text.text}`"
     @click="toggleBreakdown"
     @keydown.enter.prevent="toggleBreakdown"
   >

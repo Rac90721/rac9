@@ -765,7 +765,7 @@ onBeforeUnmount(() => {
     position: relative;
     flex: 1;
     overflow-y: auto;
-    padding-bottom: 140px; // 预留购物车条高度
+    padding-bottom: 180px; // 预留购物车条 + 悬浮拼单入口高度（D-05）
     background: var(--app-color-bg-card);
     box-sizing: border-box;
   }
@@ -793,13 +793,15 @@ onBeforeUnmount(() => {
   // 拼单入口（三期批次 C：悬浮于购物车条上方，避免被 CartBar 遮挡）
   &__group-entry {
     position: fixed;
-    left: var(--app-space-4);
-    bottom: calc(76px + env(safe-area-inset-bottom));
+
+    // v5 R2 D-05：悬浮入口移到右侧并收窄，避免压住左侧分组标题与菜品行
+    right: var(--app-space-3);
+    bottom: calc(80px + env(safe-area-inset-bottom));
     z-index: 20;
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 8px 16px;
+    padding: 7px 12px;
     border: none;
     border-radius: var(--app-radius-xl);
     color: #fff;

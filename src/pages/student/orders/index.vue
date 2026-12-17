@@ -135,7 +135,7 @@ async function loadFirst(): Promise<void> {
   activeVisible.value = PAGE_SIZE
   finished.value = false
   try {
-    await loadMore()
+    await loadMore(true)
   } catch {
     firstError.value = true
   } finally {
@@ -143,7 +143,13 @@ async function loadFirst(): Promise<void> {
   }
 }
 
-async function loadMore(): Promise<void> {
+/**
+ * 加载更多。`initial = true` 表示首屏加载：**失败必须置 firstError**。
+ * v5 R2 D-02：旧实现在此 catch 里静默吞异常，导致断网时 firstError 恒 false →
+ * 页面只显示「还没有订单」空态、没有错误态与重试（K13 要求 abort `/api/v1/**` 后
+ * 出现 `.app-state--error` + 「重新加载」并可恢复）。
+ */
+async function loadMore(initial = false): Promise<void> {
   if (listLoading.value || finished.value) return
   listLoading.value = true
   try {
@@ -163,7 +169,8 @@ async function loadMore(): Promise<void> {
       finished.value = !res.nextCursor
     }
   } catch {
-    // 加载更多失败：静默（Toast 由请求层弹），保留 finished=false 可再次触发
+    // 首屏失败 → 交给错误态；翻页失败 → 静默保留 finished=false 可再次触发
+    if (initial) firstError.value = true
   } finally {
     listLoading.value = false
   }

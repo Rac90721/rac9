@@ -16,11 +16,13 @@
     </div>
 
     <!-- 搜索入口（批次 2-1：只读模式，点击跳独立搜索页） -->
-    <SearchBar readonly @click="goSearch" />
+    <div class="home__search">
+      <SearchBar readonly @click="goSearch" />
+    </div>
 
     <!-- v5 签名件：到楼时刻（默认按最近档口 ETA 推演，交付点变化即刷新） -->
     <div class="home__eta-row">
-      <EtaClock compact :eta-minutes="defaultEtaMinutes" :delivery-point-name="selectedPointName" />
+      <EtaClock compact :eta-minutes="defaultEtaMinutes" :delivery-point-name="etaPointName" />
       <span class="home__eta-hint">按当前交付点估算</span>
     </div>
 
@@ -78,7 +80,7 @@
             :monthly-sales="shop.monthlySales ?? null"
             :distance-text="distanceTextOf(shop)"
             :eta-minutes="etaMinutesOf(shop)"
-            :delivery-point-name="selectedPointName"
+            :delivery-point-name="etaPointName"
             :promotions="buildShopPromotions(shop)"
             class="home__shop"
             @click="goShop(shop.id)"
@@ -200,6 +202,9 @@ const selectedPointName = computed(() => {
   const point = points.value?.find((p) => p.id === homeStore.selectedPointId)
   return point?.name ?? null
 })
+
+/** v5 R2 D-09：到楼时刻里的楼栋名——未选交付点时用交付点列表首个兜底（不再只显示「14:58 送到」） */
+const etaPointName = computed(() => selectedPointName.value ?? points.value?.[0]?.name ?? '3 号楼')
 
 /** v5 签名件：首页默认到楼时刻（最近档口直线距离 → 备餐 7 分钟 + 骑行） */
 const defaultEtaMinutes = computed(() => {
@@ -505,12 +510,22 @@ onMounted(() => {
   padding-bottom: var(--app-space-6);
   background: var(--app-color-bg-page);
 
+  // v5 R2（K8）：顶部暖色营销底——定位/到楼/搜索三段同底色，白卡搜索框浮在暖底上
   &__top {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: var(--app-space-2) var(--app-space-4);
-    background: var(--app-color-bg-card);
+    background: linear-gradient(135deg, #fff3ec, #ffe4d2);
+  }
+
+  &__search {
+    background: linear-gradient(180deg, #ffe4d2, #ffece0);
+
+    // 暖底穿透：搜索组件自身白底让位，只留白卡搜索框
+    :deep(.search-bar) {
+      background: transparent;
+    }
   }
 
   &__locate {
@@ -560,8 +575,8 @@ onMounted(() => {
     display: flex;
     align-items: center;
     gap: var(--app-space-2);
-    padding: 0 var(--app-space-4) var(--app-space-2);
-    background: var(--app-color-bg-card);
+    padding: 0 var(--app-space-4) var(--app-space-3);
+    background: #ffece0;
   }
 
   &__eta-hint {

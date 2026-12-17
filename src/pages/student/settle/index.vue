@@ -113,12 +113,12 @@
       <van-cell
         is-link
         :title="selectedCoupon ? selectedCoupon.name : '选择优惠券'"
-        :label="selectedCoupon ? '已减 ' + formatCents(couponDiscountCents) : '暂无可用优惠券'"
+        :label="selectedCoupon ? '已减 ' + formatCents(couponDiscountCents) : couponRowLabel"
         @click="couponSheetShow = true"
       >
         <template #value>
           <span v-if="selectedCoupon" class="settle-page__discount">-{{ formatCents(couponDiscountCents) }}</span>
-          <span v-else class="settle-page__hint">{{ ownedCoupons.length > 0 ? `${ownedCoupons.length} 张可用` : '去领券' }}</span>
+          <span v-else class="settle-page__hint">{{ couponRowValue }}</span>
         </template>
       </van-cell>
     </van-cell-group>
@@ -239,7 +239,7 @@ import { useMembershipStore } from '@/store/membership'
 import { errorMessage } from '@/utils/error'
 import { etaMinutesFromWindow } from '@/utils/eta'
 import { calcTotalWithMemberFee, recommendAddOns } from '@/utils/pricing'
-import { bestCouponFor, ownedCouponsOf } from '@/utils/coupon'
+import { bestCouponFor, ownedCouponsOf, usableCouponsOf } from '@/utils/coupon'
 import { remarkTagsOf } from '@/utils/preference'
 import { usePreferenceStore } from '@/store/preference'
 import { useBadgeStore } from '@/store/badge'
@@ -462,6 +462,19 @@ const { data: couponsData, run: loadCoupons } = useRequest(getCoupons, { manual:
 
 /** 已领取未使用券（含不可用，弹层置灰展示；批次 2：后端四态语义，仅 OWNED 可抵扣） */
 const ownedCoupons = computed<Coupon[]>(() => ownedCouponsOf(couponsData.value?.coupons ?? []))
+
+// ---------- v5 R2 D-11：券行文案自洽（无可用券时不能同时写「N 张可用」） ----------
+/** 当前商品小计（报价优先，报价未到时用购物车合计） */
+const couponItemAmountCents = computed(() => quote.value?.itemAmountCents ?? cart.totalCents)
+/** 可用券（已领 + 满足门槛） */
+const usableCoupons = computed<Coupon[]>(() => usableCouponsOf(ownedCoupons.value, couponItemAmountCents.value))
+const couponRowLabel = computed(() =>
+  usableCoupons.value.length > 0 ? `有 ${usableCoupons.value.length} 张可用，点此选择` : '暂无可用优惠券',
+)
+const couponRowValue = computed(() => {
+  if (usableCoupons.value.length > 0) return `${usableCoupons.value.length} 张可用`
+  return ownedCoupons.value.length > 0 ? '未达门槛' : '去领券'
+})
 
 // ---------- 会员（批次 B-4：免配送费，演示级） ----------
 const membership = useMembershipStore()

@@ -89,7 +89,7 @@ function onClick(banner: HomeBannerItem): void {
     position: relative;
     display: flex;
     align-items: center;
-    height: 132px;
+    height: 150px;
     padding: 0 44% 0 var(--app-space-4);
     overflow: hidden;
     cursor: pointer;
@@ -117,11 +117,14 @@ function onClick(banner: HomeBannerItem): void {
   &__title {
     margin-bottom: var(--app-space-1);
     color: #fff;
-    font-size: 26px;
+    font-size: 26px; // K9：海报化 Banner 标题 ≥26px / 800；配合 ≤7 字标题不换行
     font-weight: var(--app-font-weight-price);
     line-height: 1.15;
-    letter-spacing: 0.5px;
+    letter-spacing: 0;
     text-shadow: 0 1px 4px rgb(0 0 0 / 22%);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   &__subtitle {
@@ -130,6 +133,7 @@ function onClick(banner: HomeBannerItem): void {
   }
 
   &__cta {
+    position: relative;
     display: inline-block;
     margin-top: var(--app-space-2);
     padding: 4px 12px;
@@ -139,6 +143,13 @@ function onClick(banner: HomeBannerItem): void {
     font-weight: var(--app-font-weight-bold);
     background: rgb(255 255 255 / 22%);
     backdrop-filter: blur(2px);
+
+    // D-15：胶囊视觉 68×23，热区外扩到 ≥44 高
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -11px -8px;
+    }
   }
 
   // 右侧菜品图：满幅出血（贴右/上/下边）

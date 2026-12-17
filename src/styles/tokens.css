@@ -25,9 +25,11 @@
   --app-color-amber: #ffb020;
   --app-color-primary-soft-2: #fff1ec;
 
-  /* v5 Token v2 新增：主 CTA 渐变（按压/选中态统一配色） */
-  --app-gradient-primary: linear-gradient(135deg, #ff6b35, #f0562a);
-  --app-gradient-price: linear-gradient(135deg, #ff6b35, #ff3b30);
+  /* v5 Token v2 新增：主 CTA 渐变（按压/选中态统一配色）；v5 R2：跟随主题主色（--app-color-primary / -deep 由主题覆盖） */
+  --app-gradient-primary: linear-gradient(135deg, var(--app-color-primary), var(--app-color-primary-deep));
+
+  /* 价格红渐变：价格红三主题恒定，不参与主题切换 */
+  --app-gradient-price: linear-gradient(135deg, var(--app-color-primary), #ff3b30);
 
   /* ── 中性色（柔黑系，避免纯黑）── */
   --app-color-text-title: #16181d; /* 大标题强调 */
@@ -35,6 +37,9 @@
   --app-color-text-2: #62666d; /* 次级文本 */
   --app-color-text-3: #8f959e; /* 辅助/占位 */
   --app-color-text-4: #c0c4cc; /* 禁用 */
+
+  /* v5 R2：占位符专用（比 text-4 深一档，白底对比 ≥4:1，解决搜索框 1.3:1 不可见） */
+  --app-color-text-placeholder: #767c86;
   --app-color-border: #ebedf0;
   --app-color-bg-page: #f7f8fa; /* 极浅灰白页面底 */
   --app-color-bg-card: #fff;
