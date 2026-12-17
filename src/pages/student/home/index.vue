@@ -18,6 +18,12 @@
     <!-- 搜索入口（批次 2-1：只读模式，点击跳独立搜索页） -->
     <SearchBar readonly @click="goSearch" />
 
+    <!-- v5 签名件：到楼时刻（默认按最近档口 ETA 推演，交付点变化即刷新） -->
+    <div class="home__eta-row">
+      <EtaClock compact :eta-minutes="defaultEtaMinutes" :delivery-point-name="selectedPointName" />
+      <span class="home__eta-hint">按当前交付点估算</span>
+    </div>
+
     <!-- 金刚区 + 限时秒杀 + Banner（批次 4：Banner 接真实 GET /cms/home，失败回退静态；金刚区保留本地 SVG 图标集） -->
     <CategoryIcons :categories="HOME_CATEGORIES" />
     <FlashSaleBar :items="FLASH_SALE_ITEMS" />
@@ -39,15 +45,20 @@
       <LoadingSkeleton v-if="showSkeleton" type="card" />
 
       <template v-else-if="showError">
-        <van-empty image="network" description="网络异常，请检查网络连接">
-          <van-button size="small" type="primary" round @click="query">重新加载</van-button>
-        </van-empty>
+        <AppState
+          type="error"
+          description="网络异常，请检查网络连接"
+          action-text="重新加载"
+          @retry="query"
+        />
       </template>
 
-      <EmptyState
+      <AppState
         v-else-if="visibleShops.length === 0"
-        :icon="keyword ? 'search' : 'default'"
-        :description="keyword ? '没有找到相关档口' : '暂无可展示的档口'"
+        type="empty"
+        :illustration="keyword ? 'search' : 'order'"
+        :title="keyword ? '没有找到相关档口' : '暂无可展示的档口'"
+        :description="keyword ? '换个关键词，或去搜索页看看热搜' : '稍后再来看看，新档口正在入驻'"
       />
 
       <template v-else>
@@ -66,6 +77,8 @@
             :rating="shop.rating ?? null"
             :monthly-sales="shop.monthlySales ?? null"
             :distance-text="distanceTextOf(shop)"
+            :eta-minutes="etaMinutesOf(shop)"
+            :delivery-point-name="selectedPointName"
             :promotions="buildShopPromotions(shop)"
             class="home__shop"
             @click="goShop(shop.id)"
@@ -80,19 +93,26 @@
         />
       </template>
 
-      <!-- 猜你喜欢（批次 3 双列瀑布流；批次 B：三层数据源 + 换一批/加载更多/曝光去重） -->
-      <GuessLikeGrid
-        :items="guessVisible"
-        :loading="guessLoading"
-        :error="guessError"
-        :refreshing="guessRefreshing"
-        :more-loading="guessMoreLoading"
-        :has-more="guessHasMore"
-        @refresh="onGuessRefresh"
-        @load-more="onGuessLoadMore"
-        @expose="onGuessExpose"
-        @retry="loadGuess"
-      />
+      <!-- 猜你喜欢（批次 3 双列瀑布流；v5：默认折叠「展开看更多」，DOM 保留不删） -->
+      <div class="home__guess">
+        <button class="home__guess-toggle" type="button" @click="guessExpanded = !guessExpanded">
+          {{ guessExpanded ? '收起猜你喜欢' : '展开看更多 · 猜你喜欢' }}
+        </button>
+        <div v-show="guessExpanded" class="home__guess-body">
+          <GuessLikeGrid
+            :items="guessVisible"
+            :loading="guessLoading"
+            :error="guessError"
+            :refreshing="guessRefreshing"
+            :more-loading="guessMoreLoading"
+            :has-more="guessHasMore"
+            @refresh="onGuessRefresh"
+            @load-more="onGuessLoadMore"
+            @expose="onGuessExpose"
+            @retry="loadGuess"
+          />
+        </div>
+      </div>
     </van-pull-refresh>
 
     <!-- 交付点选择 -->
@@ -122,11 +142,13 @@ import { getCmsHome } from '@/api/cms'
 import { useHomeStore } from '@/store/home'
 import { productCategoryTextOf } from '@/constants/enums'
 import { distanceMeters, formatDistance } from '@/utils/geo'
+import { estimateEtaMinutes } from '@/utils/eta'
 import {
+  AppState,
   CategoryIcons,
   CategoryTabs,
   DeliveryPointSheet,
-  EmptyState,
+  EtaClock,
   FlashSaleBar,
   FulfillSwitch,
   GuessLikeGrid,
@@ -172,6 +194,24 @@ function onSelectPoint(id: number): void {
   homeStore.selectPoint(id)
   void query() // 交付点变化：重查（后端按点计算 deliverable）
 }
+
+/** v5 签名件：交付点名称（到楼时刻文案里带楼栋） */
+const selectedPointName = computed(() => {
+  const point = points.value?.find((p) => p.id === homeStore.selectedPointId)
+  return point?.name ?? null
+})
+
+/** v5 签名件：首页默认到楼时刻（最近档口直线距离 → 备餐 7 分钟 + 骑行） */
+const defaultEtaMinutes = computed(() => {
+  const point = points.value?.find((p) => p.id === homeStore.selectedPointId)
+  const shop = (shops.value ?? []).find((s) => s.lng != null && s.lat != null)
+  if (!point || !shop || shop.lng == null || shop.lat == null) return 22
+  const meters = distanceMeters({ lng: shop.lng, lat: shop.lat }, { lng: point.lng, lat: point.lat })
+  return estimateEtaMinutes({ prepMinutes: 7, distanceM: meters })
+})
+
+/** 猜你喜欢是否展开（v5 一屏一主：默认折叠，DOM 保留） */
+const guessExpanded = ref(false)
 
 // ---------- 搜索 / 分类 / 排序 ----------
 const keyword = ref('')
@@ -291,6 +331,14 @@ function distanceTextOf(shop: Shop): string | undefined {
 // ---------- 跳转档口详情 ----------
 function goShop(id: number): void {
   void router.push(`/student/shop/${id}`)
+}
+
+/** v5：门店卡「到楼时刻」分钟数（同距离口径：备餐 7 分钟 + 骑行） */
+function etaMinutesOf(shop: Shop): number {
+  const point = points.value?.find((p) => p.id === homeStore.selectedPointId)
+  if (!point || shop.lng == null || shop.lat == null) return 22
+  const meters = distanceMeters({ lng: shop.lng, lat: shop.lat }, { lng: point.lng, lat: point.lat })
+  return estimateEtaMinutes({ prepMinutes: 7, distanceM: meters })
 }
 
 // ---------- 个人中心入口（未登录由守卫拦截跳登录） ----------
@@ -503,7 +551,40 @@ onMounted(() => {
   &__filters {
     display: flex;
     align-items: center;
+    background: transparent;
+    padding: 0 var(--app-space-3);
+  }
+
+  // v5：到楼时刻行（附在顶部条下方，语气轻）
+  &__eta-row {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding: 0 var(--app-space-4) var(--app-space-2);
     background: var(--app-color-bg-card);
+  }
+
+  &__eta-hint {
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+  }
+
+  // v5 一屏一主：猜你喜欢折叠条（DOM 保留，点开才渲染显示）
+  &__guess {
+    padding: var(--app-space-3) var(--app-space-3) 0;
+  }
+
+  &__guess-toggle {
+    width: 100%;
+    height: 40px;
+    margin-bottom: var(--app-space-2);
+    border: 1px solid var(--app-color-border);
+    border-radius: var(--app-radius-pill);
+    color: var(--app-color-primary-deep);
+    font-size: var(--app-font-sm);
+    font-weight: var(--app-font-weight-bold);
+    background: var(--app-color-bg-card);
+    cursor: pointer;
   }
 
   &__categories {

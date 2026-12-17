@@ -33,7 +33,7 @@
 
     <!-- 三态 -->
     <LoadingSkeleton v-if="loading" type="list" :rows="4" />
-    <EmptyState v-else-if="currentGroups.length === 0" icon="clock-o" :description="emptyTextOf(activeTab)" />
+    <AppState v-else-if="currentGroups.length === 0" type="empty" illustration="order" title="还没有足迹" :description="emptyTextOf(activeTab)" />
 
     <!-- 时间分组列表 -->
     <div v-else class="history-page__groups">
@@ -138,7 +138,7 @@ import { showConfirmDialog, showToast } from 'vant'
 import { useHistoryStore } from '@/store/history'
 import { groupByDay, type DayGroup } from '@/utils/history'
 import AppImage from '@/components/common/AppImage.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
+import AppState from '@/components/common/AppState.vue'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import Money from '@/components/common/Money.vue'
 import type {

@@ -123,9 +123,19 @@
       </van-cell>
     </van-cell-group>
 
+    <!-- v5 N5 + 签名件：超时必赔规则摘要 + 到楼时刻 -->
+    <div class="settle-page__promise-row">
+      <PromiseCard variant="rule" :compensate-cents="300" />
+      <EtaClock
+        class="settle-page__eta"
+        compact
+        :eta-minutes="settleEtaMinutes"
+        :delivery-point-name="activePoint?.name ?? null"
+      />
+    </div>
+
     <!-- 费用明细 -->
-    <van-cell-group inset title="费用明细">
-      <van-cell title="商品小计">
+    <van-cell-group inset title="费用明细">      <van-cell title="商品小计">
         <template #value><Money :cents="quote?.itemAmountCents ?? cart.totalCents" size="md" /></template>
       </van-cell>
       <van-cell title="打包费">
@@ -227,6 +237,7 @@ import { useHistoryStore } from '@/store/history'
 import { useHomeStore } from '@/store/home'
 import { useMembershipStore } from '@/store/membership'
 import { errorMessage } from '@/utils/error'
+import { etaMinutesFromWindow } from '@/utils/eta'
 import { calcTotalWithMemberFee, recommendAddOns } from '@/utils/pricing'
 import { bestCouponFor, ownedCouponsOf } from '@/utils/coupon'
 import { remarkTagsOf } from '@/utils/preference'
@@ -239,8 +250,10 @@ import {
   BottomBar,
   CouponSelectSheet,
   DeliveryPointSheet,
+  EtaClock,
   FulfillSwitch,
   Money,
+  PromiseCard,
   TimeSlotPicker,
 } from '@/components'
 import type { DeliverySlot, ShopSku } from '@/types/browse'
@@ -473,6 +486,12 @@ const payableTotalCents = computed(() => {
   return discount > 0 ? base - discount : base
 })
 
+/** v5 签名件：结算页到楼时刻（按所选时段末端推演；无时段用默认 25 分钟） */
+const settleEtaMinutes = computed(() => {
+  const remain = etaMinutesFromWindow(selectedSlot.value?.timeWindow ?? null, Date.now())
+  return remain === null ? 25 : Math.max(1, remain)
+})
+
 /** 用户是否已手动选择/取消过券（手动后不再自动改选） */
 const manualCouponPicked = ref(false)
 
@@ -590,6 +609,27 @@ async function onSubmit(): Promise<void> {
 
   &__section {
     padding: var(--app-space-3) var(--app-space-4) 0;
+  }
+
+  // v5：卡片统一 16 圆角 + 阴影（不改结构与文案）
+  :deep(.van-cell-group--inset) {
+    border-radius: var(--app-radius-xl);
+    box-shadow: var(--app-shadow-card-2);
+    overflow: hidden;
+  }
+
+  // v5：准时宝规则行 + 到楼时刻
+  &__promise-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding: 0 var(--app-space-4);
+    margin-top: var(--app-space-3);
+  }
+
+  &__eta {
+    margin-left: auto;
   }
 
   &__cell-title {

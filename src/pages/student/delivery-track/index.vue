@@ -4,9 +4,12 @@
 
     <LoadingSkeleton v-if="showSkeleton" type="detail" />
     <template v-else-if="showError">
-      <van-empty image="network" description="网络异常，请检查网络连接">
-        <van-button size="small" type="primary" round @click="refreshDetail">重新加载</van-button>
-      </van-empty>
+      <AppState
+        type="error"
+        description="网络异常，请检查网络连接"
+        action-text="重新加载"
+        @retry="refreshDetail"
+      />
     </template>
 
     <template v-else-if="detail">
@@ -18,6 +21,14 @@
           <div v-if="distanceEtaText" class="track-page__promise">{{ distanceEtaText }}</div>
           <div v-else-if="promiseWindow" class="track-page__promise">预计 {{ promiseWindow }} 送达</div>
           <div v-else-if="finished" class="track-page__promise">{{ statusText }}</div>
+          <!-- v5 签名件：到楼时刻 -->
+          <EtaClock
+            class="track-page__eta"
+            compact
+            :eta-minutes="etaMinutes"
+            :delivery-point-name="detail.order.deliveryPointName ?? null"
+            :fallback-time="etaFallbackTime"
+          />
         </div>
       </div>
 
@@ -39,13 +50,21 @@
           />
         </div>
 
+        <!-- v5 签名件 2：出餐站牌（地图正下方，5 站 + 每站 HH:MM + 当前站一句话） -->
+        <div class="track-page__section">
+          <StationBoard
+            :status="detail.order.status"
+            :task-status="tracking?.taskStatus ?? detail.deliveryTask?.status ?? null"
+          />
+        </div>
+
         <!-- 骑手信息卡（V3：详情 deliveryTask.rider 已下发学生端；未派单时占位态） -->
         <div class="track-page__section">
           <RiderCard
             :name="rider?.name ?? null"
-            :phone="rider?.phone ?? null"
             :avatar="rider?.avatar ?? null"
             :status-text="riderCardStatus"
+            :order-id="detail.order.id"
           />
         </div>
 
@@ -143,8 +162,17 @@ import { showToast } from 'vant'
 import { useDeliveryTrack } from '@/hooks/useDeliveryTrack'
 import { useShopStore } from '@/store/shop'
 import { formatTime } from '@/utils/format'
+import { etaMinutesFromWindow } from '@/utils/eta'
 import { parseGeoString } from '@/utils/geo'
-import { AmapRoute, ContactFloatButton, LoadingSkeleton, RiderCard } from '@/components'
+import {
+  AmapRoute,
+  AppState,
+  ContactFloatButton,
+  EtaClock,
+  LoadingSkeleton,
+  RiderCard,
+  StationBoard,
+} from '@/components'
 
 const route = useRoute()
 const router = useRouter()
@@ -218,8 +246,7 @@ const distanceEtaText = computed(() => {
   return minutes ? `距您还有 ${metersText} · 约 ${minutes} 分钟送达` : `距您还有 ${metersText}`
 })
 
-/** 骑手卡片状态文案 */
-const riderCardStatus = computed(() => {
+/** 骑手卡片状态文案 */const riderCardStatus = computed(() => {
   const status = tracking.value?.taskStatus ?? detail.value?.deliveryTask?.status ?? ''
   const text: Record<string, string> = {
     ASSIGNED: '等待骑手确认接单',
@@ -228,6 +255,15 @@ const riderCardStatus = computed(() => {
     DELIVERED: '已送达',
   }
   return text[status] ?? '等待派单'
+})
+
+/** v5 签名件：到楼时刻（承诺送达窗末端兜底；有路线时长时优先用路线分钟数） */
+const etaFallbackTime = computed(() => detail.value?.order.promiseWindow?.split('-')[1] ?? null)
+const etaMinutes = computed(() => {
+  const fromRoute = routeInfo.value?.durationSeconds
+  if (fromRoute && fromRoute > 0) return Math.max(1, Math.ceil(fromRoute / 60))
+  const remain = etaMinutesFromWindow(detail.value?.order.promiseWindow ?? null, Date.now())
+  return remain === null ? 25 : Math.max(1, remain)
 })
 
 async function onCallShop(): Promise<void> {

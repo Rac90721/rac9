@@ -10,10 +10,12 @@
     </van-tabs>
 
     <LoadingSkeleton v-if="loading" type="list" :rows="4" />
-    <EmptyState
+    <AppState
       v-else-if="visibleCoupons.length === 0"
-      icon="cart"
-      description="暂无相关优惠券"
+      type="empty"
+      illustration="cart"
+      title="暂无优惠券"
+      description="去神券中心领几张，下单更划算"
     />
 
     <!-- 券卡片：左金额/折扣 + 右条件/有效期/按钮 -->
@@ -67,7 +69,7 @@ import dayjs from 'dayjs'
 import { showToast } from 'vant'
 import { claimCoupon, getCoupons } from '@/api/coupon'
 import { useMessageStore } from '@/store/message'
-import { EmptyState, LoadingSkeleton, Money } from '@/components'
+import { AppState, LoadingSkeleton, Money } from '@/components'
 import type { Coupon } from '@/types/coupon'
 
 const messageStore = useMessageStore()

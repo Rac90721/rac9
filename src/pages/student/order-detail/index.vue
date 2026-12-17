@@ -4,9 +4,12 @@
 
     <LoadingSkeleton v-if="showSkeleton" type="detail" />
     <template v-else-if="showError">
-      <van-empty image="network" description="网络异常，请检查网络连接">
-        <van-button size="small" type="primary" round @click="refresh">重新加载</van-button>
-      </van-empty>
+      <AppState
+        type="error"
+        description="网络异常，请检查网络连接"
+        action-text="重新加载"
+        @retry="refresh"
+      />
     </template>
 
     <template v-else-if="detail">
@@ -19,18 +22,52 @@
             {{ countdownText }}
           </span>
         </div>
+        <!-- v5 签名件：到楼时刻（按承诺送达窗推演） -->
+        <EtaClock
+          v-else
+          compact
+          :eta-minutes="etaMinutes"
+          :delivery-point-name="detail.order.deliveryPointName ?? null"
+          :fallback-time="etaFallbackTime"
+        />
       </div>
 
-      <!-- 四期 B：准时宝/超时赔付提示 -->
-      <van-notice-bar
-        v-if="isPromiseLate"
-        left-icon="warning-o"
-        :scrollable="false"
-        wrapable
-        text="已超承诺送达时间，可申请超时赔付（演示口径：进入订单售后选择「超时赔付」）"
-        background="var(--app-color-warning-soft, rgba(245,158,11,.12))"
-        color="var(--app-color-warning)"
-      />
+      <!-- v5 签名件 2：出餐站牌（5 站 + 每站 HH:MM + 当前站一句话） -->
+      <div class="order-detail__block">
+        <StationBoard
+          :status="detail.order.status"
+          :task-status="detail.deliveryTask?.status ?? null"
+        />
+      </div>
+
+      <!-- v5 N2：实付明细卡（价格构成 / 券为什么能用 / 对比行） -->
+      <div class="order-detail__block">
+        <PayBreakdownCard
+          :item-amount-cents="detail.order.itemAmountCents"
+          :packing-fee-cents="detail.order.packingFeeCents"
+          :delivery-fee-cents="detail.order.deliveryFeeCents"
+          :total-cents="detail.order.totalCents"
+        />
+      </div>
+
+      <!-- v5 N5：准时宝两态凭证（保障中 / 已赔付 · 已到账） -->
+      <div class="order-detail__block">
+        <PromiseCard variant="proof" :late="isPromiseLate" :compensate-cents="300" />
+      </div>
+
+      <!-- v5 N3：服务工单入口（带编号的进度时间轴） -->
+      <van-cell-group inset title="服务工单">
+        <van-cell
+          is-link
+          title="客服工单"
+          label="带编号的进度时间轴 · 30 分钟承诺时效"
+          @click="goSupportTicket"
+        >
+          <template #icon>
+            <van-icon name="service-o" color="var(--app-color-primary)" />
+          </template>
+        </van-cell>
+      </van-cell-group>
 
       <!-- 配送信息 + 收货码 -->
       <van-cell-group inset title="配送信息">
@@ -244,14 +281,20 @@ import {
   timelineActorTextOf,
 } from '@/constants/enums'
 import { formatCents, formatTime } from '@/utils/format'
+import { etaMinutesFromWindow } from '@/utils/eta'
 import { getRecommendations } from '@/api/recommend'
 import {
+  AppState,
   BottomBar,
   ContactFloatButton,
+  EtaClock,
   LoadingSkeleton,
   Money,
   OrderStatusTag,
+  PayBreakdownCard,
+  PromiseCard,
   RecommendRail,
+  StationBoard,
 } from '@/components'
 import type { TimelineEvent } from '@/types/order'
 
@@ -392,6 +435,19 @@ function afterSaleStepsOf(status: string): Array<{ key: string; text: string; do
 // ---------- 操作 ----------
 const { reordering, reorder } = useReorder()
 
+/** v5：到楼时刻（承诺送达窗末端兜底 + 剩余分钟推演） */
+const etaFallbackTime = computed(() => detail.value?.order.promiseWindow?.split('-')[1] ?? null)
+const etaMinutes = computed(() => {
+  const remain = etaMinutesFromWindow(detail.value?.order.promiseWindow ?? null, Date.now())
+  return remain === null ? 25 : Math.max(1, remain)
+})
+
+/** v5 N3：服务工单入口（工单页按订单聚合，无工单时当场新建） */
+function goSupportTicket(): void {
+  if (!detail.value) return
+  void router.push({ path: '/student/support-ticket', query: { orderId: String(detail.value.order.id) } })
+}
+
 function goPay(): void {
   if (detail.value) void router.push(`/student/pay/${detail.value.order.id}`)
 }
@@ -449,6 +505,11 @@ function goBack(): void {
     padding: var(--app-space-4);
     background: var(--app-color-bg-card);
     border-bottom: 1px solid var(--app-color-border);
+  }
+
+  // v5：站牌 / 明细卡 / 准时宝凭证统一左右留白
+  &__block {
+    padding: var(--app-space-3) var(--app-space-3) 0;
   }
 
   &__countdown {

@@ -12,20 +12,24 @@
       <LoadingSkeleton v-if="showSkeleton" type="card" />
 
       <!-- 首拉失败重试 -->
-      <template v-else-if="showError">
-        <van-empty image="network" description="网络异常，请检查网络连接">
-          <van-button size="small" type="primary" round @click="loadFirst">重新加载</van-button>
-        </van-empty>
-      </template>
+      <AppState
+        v-else-if="showError"
+        type="error"
+        description="网络异常，请检查网络连接"
+        action-text="重新加载"
+        @retry="loadFirst"
+      />
 
-      <!-- 空态 -->
-      <EmptyState
+      <!-- 空态（v5：统一 AppState 插画，替代裸 van-empty） -->
+      <AppState
         v-else-if="visibleItems.length === 0"
-        icon="order"
+        type="empty"
+        illustration="order"
+        title="还没有订单"
         :description="TABS[activeTabIndex]?.text === '全部' ? '还没有订单，去逛逛档口吧' : '暂无相关订单'"
       >
-        <van-button size="small" type="primary" round @click="goHome">去点单</van-button>
-      </EmptyState>
+        <van-button block round type="primary" @click="goHome">去点单</van-button>
+      </AppState>
 
       <!-- 列表 -->
       <template v-else>
@@ -62,7 +66,7 @@ import { useReorder } from '@/hooks/useReorder'
 import { useShopStore } from '@/store/shop'
 import { isOrderActive, orderStatusTextOf, type OrderActionKey } from '@/constants/enums'
 import { useMessageStore } from '@/store/message'
-import { EmptyState, LoadingSkeleton, OrderCard } from '@/components'
+import { AppState, LoadingSkeleton, OrderCard } from '@/components'
 import type { OrderListItem } from '@/types/order'
 
 const router = useRouter()

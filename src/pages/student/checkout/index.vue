@@ -3,11 +3,13 @@
     <van-nav-bar title="收银台" left-arrow fixed placeholder @click-left="goBack" />
 
     <LoadingSkeleton v-if="showSkeleton" type="detail" />
-    <template v-else-if="showError">
-      <van-empty image="network" description="网络异常，请检查网络连接">
-        <van-button size="small" type="primary" round @click="refresh">重新加载</van-button>
-      </van-empty>
-    </template>
+    <AppState
+      v-else-if="showError"
+      type="error"
+      description="网络异常，请检查网络连接"
+      action-text="重新加载"
+      @retry="refresh"
+    />
 
     <template v-else-if="detail">
       <!-- 顶部：倒计时（复用 useCountdown；绝对时间差值计算，页面隐藏恢复自动校正） -->
@@ -106,7 +108,7 @@ import { useCartStore } from '@/store/cart'
 import { canPayOrder } from '@/constants/enums'
 import { formatCents } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
-import { BottomBar, LoadingSkeleton } from '@/components'
+import { AppState, BottomBar, LoadingSkeleton } from '@/components'
 import type { PayChannelChoice } from '@/types/payment'
 
 const route = useRoute()

@@ -47,10 +47,12 @@
       <van-loading v-if="loading" class="coupons-center__loading" color="var(--app-color-primary)">
         券加载中…
       </van-loading>
-      <EmptyState
+      <AppState
         v-else-if="availableCoupons.length === 0"
-        icon="default"
-        description="今日券已抢光，明天早点来～"
+        type="empty"
+        illustration="cart"
+        title="今日券已抢光"
+        description="明天早点来，神券每天 10:00 补货"
       />
       <div v-else class="coupons-center__list">
         <div
@@ -90,7 +92,7 @@ import { showToast } from 'vant'
 import { claimCoupon, getCoupons } from '@/api/coupon'
 import { useUserStore } from '@/store/user'
 import { canSignToday, readSignState, signinKeyOf, signToday } from '@/utils/signin'
-import { EmptyState, Money, SigninCalendar } from '@/components'
+import { AppState, Money, SigninCalendar } from '@/components'
 import type { Coupon } from '@/types/coupon'
 
 // ---------- 签到（四期 C：按 userId 隔离 + 签到日历） ----------

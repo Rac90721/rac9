@@ -185,6 +185,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '申请售后' },
       },
       {
+        // v5 N3：服务工单（带编号 + 时间轴 + 催办；本地 mock 持久）
+        path: 'support-ticket/:id?',
+        name: 'StudentSupportTicket',
+        component: () => import('@/pages/student/support-ticket/index.vue'),
+        meta: { title: '服务工单' },
+      },
+      {
         path: 'review/:orderId',
         name: 'StudentReview',
         component: () => import('@/pages/student/review/index.vue'),
