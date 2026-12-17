@@ -17,8 +17,9 @@
           <div class="home-banner__text">
             <div class="home-banner__title">{{ banner.title }}</div>
             <div class="home-banner__subtitle">{{ banner.subtitle }}</div>
+            <span class="home-banner__cta">立即抢购</span>
           </div>
-          <!-- 网络高清图（AppImage 懒加载 + 破图渐变插画兜底） -->
+          <!-- 网络高清图（AppImage 立即加载 + 破图渐变插画兜底） -->
           <div class="home-banner__img-wrap">
             <AppImage :src="banner.imageUrl ?? undefined" :alt="banner.title">
               <template #fallback>
@@ -85,12 +86,22 @@ function onClick(banner: HomeBannerItem): void {
   }
 
   &__item {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    height: 116px;
-    padding: 0 var(--app-space-5);
+    height: 132px;
+    padding: 0 44% 0 var(--app-space-4);
+    overflow: hidden;
     cursor: pointer;
+
+    // 主色渐变遮罩：压住右侧菜品图，保证左侧白字对比 ≥4.5
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgb(0 0 0 / 26%) 0%, rgb(0 0 0 / 4%) 62%, transparent 100%);
+      pointer-events: none;
+    }
 
     &:active {
       opacity: 0.92;
@@ -98,29 +109,47 @@ function onClick(banner: HomeBannerItem): void {
   }
 
   &__text {
+    position: relative;
+    z-index: 1;
     min-width: 0;
   }
 
   &__title {
     margin-bottom: var(--app-space-1);
     color: #fff;
-    font-size: var(--app-font-xl);
-    font-weight: var(--app-font-weight-bold);
+    font-size: 26px;
+    font-weight: var(--app-font-weight-price);
+    line-height: 1.15;
     letter-spacing: 0.5px;
+    text-shadow: 0 1px 4px rgb(0 0 0 / 22%);
   }
 
   &__subtitle {
-    color: rgba(255, 255, 255, 0.85);
-    font-size: var(--app-font-sm);
+    color: rgb(255 255 255 / 88%);
+    font-size: 13px;
   }
 
+  &__cta {
+    display: inline-block;
+    margin-top: var(--app-space-2);
+    padding: 4px 12px;
+    border-radius: var(--app-radius-pill);
+    color: #fff;
+    font-size: var(--app-font-xs);
+    font-weight: var(--app-font-weight-bold);
+    background: rgb(255 255 255 / 22%);
+    backdrop-filter: blur(2px);
+  }
+
+  // 右侧菜品图：满幅出血（贴右/上/下边）
   &__img-wrap {
-    flex-shrink: 0;
-    width: 84px;
-    height: 84px;
-    border-radius: var(--app-radius-lg);
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 46%;
+    height: 100%;
     overflow: hidden;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.15);
   }
 
   &__fallback {

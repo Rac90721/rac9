@@ -6,6 +6,7 @@ import {
   calcSkuTotal,
   calcToppingTotal,
   diffToMinOrder,
+  startingPriceCents,
   type SkuChoice,
   type ToppingChoice,
 } from '@/utils/price'
@@ -122,5 +123,32 @@ describe('diffToMinOrder：起送差额', () => {
 
   it('非法金额按 0 金额处理', () => {
     expect(diffToMinOrder(-5, 1000)).toBe(1000)
+  })
+})
+
+describe('startingPriceCents：起售价（v5 F4 修复回归）', () => {
+  it('过滤 0 元规格项：珍珠奶茶 0/0/900/1200 → 900', () => {
+    const skus = [
+      { priceCents: 0 },
+      { priceCents: 0 },
+      { priceCents: 900 },
+      { priceCents: 1200 },
+    ]
+    expect(startingPriceCents(skus)).toBe(900)
+  })
+
+  it('全部为 0 元时回退最小价（不返回负值/NaN）', () => {
+    expect(startingPriceCents([{ priceCents: 0 }, { priceCents: 0 }])).toBe(0)
+  })
+
+  it('空数组返回 0；单规格即自身价', () => {
+    expect(startingPriceCents([])).toBe(0)
+    expect(startingPriceCents([{ priceCents: 1300 }])).toBe(1300)
+  })
+
+  it('非法价格（NaN/负数）不参与比价', () => {
+    expect(
+      startingPriceCents([{ priceCents: Number.NaN }, { priceCents: -100 }, { priceCents: 550 }]),
+    ).toBe(550)
   })
 })

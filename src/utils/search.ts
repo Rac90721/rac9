@@ -2,6 +2,46 @@
  * 搜索纯函数（关键词高亮分割 / 搜索历史管理 / 热词降级），全部可单测。
  */
 import type { HotKeyword, TextPart } from '@/types/search'
+import { HOT_KEYWORDS, SEARCH_SUGGEST_POOL } from '@/constants/search-config'
+
+/**
+ * 输入联想（v5 N6）：本地热词池 + 传入词池（商品/商家名）里包含关键词的候选。
+ * 规则：去重 → 不区分大小写包含匹配 → **前缀命中的排前**（短词优先）→ 最多 limit 条。
+ * 空关键词返回空数组（不联想）。
+ */
+export function suggestOf(
+  keyword: string,
+  pool: string[] = SEARCH_SUGGEST_POOL,
+  limit = 5,
+): string[] {
+  const kw = keyword.trim().toLowerCase()
+  if (!kw) return []
+  const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 5
+
+  const seen = new Set<string>()
+  const candidates: string[] = []
+  const sources = [...pool, ...SEARCH_SUGGEST_POOL, ...HOT_KEYWORDS.map((h) => h.keyword)]
+  for (const raw of sources) {
+    const text = (raw ?? '').trim()
+    if (!text) continue
+    const lower = text.toLowerCase()
+    if (!lower.includes(kw)) continue
+    if (seen.has(lower)) continue
+    seen.add(lower)
+    candidates.push(text)
+  }
+
+  const prefixHits = candidates.filter((c) => c.toLowerCase().startsWith(kw))
+  const tailHits = candidates.filter((c) => !c.toLowerCase().startsWith(kw))
+  const ordered = [...prefixHits.sort((a, b) => a.length - b.length), ...tailHits.sort((a, b) => a.length - b.length)]
+  return ordered.slice(0, safeLimit)
+}
+
+/** 猜你想吃（v5 N6 空结果兜底）：取候选商品的头部 limit 条（默认 3） */
+export function guessFoodOf<T>(list: T[], limit = 3): T[] {
+  const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 3
+  return list.slice(0, safeLimit)
+}
 
 const HISTORY_KEY = 'campus_delivery_search_history'
 const HISTORY_MAX = 10

@@ -50,6 +50,16 @@
         </template>
         <span v-if="etaText" class="shop-card__eta">{{ etaText }}</span>
       </div>
+
+      <!-- v5 签名件：到楼时刻（「到楼 11:52」），与门店 ETA/交付点联动 -->
+      <div v-if="hasEtaClock" class="shop-card__eta-row">
+        <EtaClock
+          class="shop-card__eta"
+          compact
+          :eta-minutes="etaMinutes"
+          :delivery-point-name="deliveryPointName"
+        />
+      </div>
     </div>
 
     <div v-if="distanceText" class="shop-card__distance">{{ distanceText }}</div>
@@ -60,6 +70,7 @@
 import { computed } from 'vue'
 import AppImage from '@/components/common/AppImage.vue'
 import Money from '@/components/common/Money.vue'
+import EtaClock from '@/components/business/EtaClock.vue'
 
 interface Props {
   /** 最小展示契约：不绑死 Shop 全量类型 */
@@ -88,6 +99,10 @@ interface Props {
   promotionText?: string | null
   /** 营销标签数组（批次 3：满减/免配送费/首单立减等，横向滚动展示） */
   promotions?: string[]
+  /** v5：预计送达分钟数（驱动「到楼时刻」签名件） */
+  etaMinutes?: number | null
+  /** v5：交付点名称（如「3 号楼」，显示在到楼时刻里） */
+  deliveryPointName?: string | null
   onClick?: () => void
 }
 
@@ -105,8 +120,15 @@ const props = withDefaults(defineProps<Props>(), {
   distanceText: null,
   promotionText: null,
   promotions: () => [],
+  etaMinutes: null,
+  deliveryPointName: null,
   onClick: undefined,
 })
+
+/** 有 ETA 或交付点时才渲染到楼时刻（避免空壳） */
+const hasEtaClock = computed(
+  () => props.etaMinutes !== null || (props.deliveryPointName ?? '').trim() !== '',
+)
 
 /** 合并标签：兼容旧 promotionText 单标签 + 新 promotions 数组（去重保序） */
 const mergedPromotions = computed(() => {
@@ -126,7 +148,8 @@ const isResting = computed(() => props.status !== 'OPEN')
   align-items: center;
   padding: var(--app-space-3) var(--app-space-4);
   background: var(--app-color-bg-card);
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--app-radius-xl);
+  box-shadow: var(--app-shadow-card-2);
   cursor: pointer;
 
   &:active {
@@ -141,14 +164,14 @@ const isResting = computed(() => props.status !== 'OPEN')
   &__img {
     position: relative;
     flex-shrink: 0;
-    width: 64px;
-    height: 64px;
+    width: 96px;
+    height: 96px;
     margin-right: var(--app-space-3);
 
     img {
       width: 100%;
       height: 100%;
-      border-radius: var(--app-radius-md);
+      border-radius: var(--app-radius-img);
       object-fit: cover;
     }
   }
@@ -160,7 +183,7 @@ const isResting = computed(() => props.status !== 'OPEN')
     justify-content: center;
     width: 100%;
     height: 100%;
-    border-radius: var(--app-radius-md);
+    border-radius: var(--app-radius-img);
     color: #fff;
     font-size: var(--app-font-xl);
     font-weight: var(--app-font-weight-bold);
@@ -252,6 +275,10 @@ const isResting = computed(() => props.status !== 'OPEN')
   &__eta {
     margin-left: var(--app-space-2);
     color: var(--app-color-text-3);
+  }
+
+  &__eta-row {
+    margin-top: var(--app-space-2);
   }
 
   &__distance {

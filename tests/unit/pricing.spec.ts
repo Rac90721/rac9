@@ -93,3 +93,15 @@ describe('recommendAddOns：凑单推荐', () => {
     expect(recommendAddOns(many, 10000, { limit: 10 })).toHaveLength(10)
   })
 })
+
+describe('recommendAddOns：0 元规格项不进凑单（v5 F4）', () => {
+  it('priceCents = 0 的 sku（去冰/少冰）被过滤，不出现在凑单结果', () => {
+    const skus: ShopSku[] = [
+      { id: 1, productId: 5, name: '中杯', priceCents: 900, sellable: 10, status: 'ON' },
+      { id: 2, productId: 5, name: '去冰', priceCents: 0, sellable: 99, status: 'ON' },
+      { id: 3, productId: 5, name: '少冰', priceCents: 0, sellable: 99, status: 'ON' },
+    ]
+    const result = recommendAddOns(skus, 1500)
+    expect(result.map((s) => s.id)).toEqual([1])
+  })
+})

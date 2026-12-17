@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addSearchHistory, hotWordsOf, splitKeyword } from '@/utils/search'
+import { addSearchHistory, guessFoodOf, hotWordsOf, splitKeyword, suggestOf } from '@/utils/search'
 
 describe('splitKeyword：关键词高亮分割', () => {
   it('命中一次：前中后三段', () => {
@@ -79,5 +79,43 @@ describe('hotWordsOf：热词降级选择', () => {
   it('接口失败（null/undefined）时回退本地常量', () => {
     expect(hotWordsOf(null, fallback)).toEqual(fallback)
     expect(hotWordsOf(undefined, fallback)).toEqual(fallback)
+  })
+})
+
+describe('suggestOf：输入联想（v5 N6）', () => {
+  it('输入「奶」命中 奶茶 / 奶盖 / 珍珠奶茶（≤5 条）', () => {
+    const list = suggestOf('奶')
+    expect(list.length).toBeGreaterThanOrEqual(2)
+    expect(list.length).toBeLessThanOrEqual(5)
+    expect(list).toContain('奶茶')
+    expect(list).toContain('奶盖')
+  })
+
+  it('前缀优先：奶茶 / 奶盖 排在 珍珠奶茶 之前', () => {
+    const list = suggestOf('奶')
+    expect(list.indexOf('奶茶')).toBeLessThan(list.indexOf('珍珠奶茶'))
+  })
+
+  it('去重（同词不重复）+ 空关键词不联想', () => {
+    expect(suggestOf('奶茶', ['奶茶', '奶茶', '珍珠奶茶'])).toEqual(['奶茶', '珍珠奶茶'])
+    expect(suggestOf('')).toEqual([])
+    expect(suggestOf('   ')).toEqual([])
+  })
+
+  it('limit 生效：最多返回 5 条', () => {
+    const pool = ['茶1', '茶2', '茶3', '茶4', '茶5', '茶6', '茶7']
+    expect(suggestOf('茶', pool).length).toBe(5)
+    expect(suggestOf('茶', pool, 2).length).toBe(2)
+  })
+})
+
+describe('guessFoodOf：空结果兜底「猜你想吃」', () => {
+  it('默认取前 3 条', () => {
+    expect(guessFoodOf([1, 2, 3, 4, 5])).toEqual([1, 2, 3])
+  })
+
+  it('列表不足 3 条时全量返回；非数组极限入参不抛错', () => {
+    expect(guessFoodOf([1, 2])).toEqual([1, 2])
+    expect(guessFoodOf([])).toEqual([])
   })
 })
