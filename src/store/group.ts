@@ -74,6 +74,19 @@ export const useGroupStore = defineStore('group', () => {
   const seenVersion = ref(0)
   /** 历史拼单记录（按 userId 隔离持久化，上限 50） */
   const historyRecords = ref<GroupHistoryRecord[]>([])
+  /** v6：我在进行中的拼单房间（OPEN / SETTLING，按创建时间倒序） */
+  const myRooms = ref<GroupRoom[]>([])
+
+  function refreshMyRooms(): void {
+    const me = userStore.userInfo?.userId ?? 0
+    myRooms.value = readRegistry()
+      .filter(
+        (r) =>
+          ['OPEN', 'SETTLING'].includes(r.status) &&
+          (r.leaderId === me || r.members.some((m) => m.userId === me)),
+      )
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  }
 
   let channel: BroadcastChannel | null = null
   let currentHistoryKey: string | null = null
@@ -115,6 +128,7 @@ export const useGroupStore = defineStore('group', () => {
       room.value = next
       seenVersion.value = next.version
     }
+    refreshMyRooms()
     return next
   }
 
@@ -165,6 +179,7 @@ export const useGroupStore = defineStore('group', () => {
     }
     // 每次调用都重载历史（多标签页可能在他页写入新记录）
     loadHistoryForCurrentUser()
+    refreshMyRooms()
   }
 
   // ---------- 房间动作 ----------
@@ -407,6 +422,8 @@ export const useGroupStore = defineStore('group', () => {
   return {
     room,
     historyRecords,
+    myRooms,
+    refreshMyRooms,
     totalCents,
     currentUserId,
     isLeader,

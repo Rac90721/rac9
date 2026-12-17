@@ -14,6 +14,13 @@
           <path d="M6 10v9a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19v-9" />
           <path d="M10 20v-5h4v5" />
         </g>
+        <!-- 拼单（v6：底栏 5 项含拼单） -->
+        <g v-else-if="tab.key === 'group'">
+          <circle cx="9" cy="8.5" r="3" />
+          <circle cx="16" cy="9.5" r="2.4" />
+          <path d="M3.5 19.5c.6-2.8 2.9-4.3 5.5-4.3s4.9 1.5 5.5 4.3" />
+          <path d="M14.5 15.6c2 .3 3.6 1.4 4.2 3.4" />
+        </g>
         <!-- 神券 -->
         <g v-else-if="tab.key === 'coupon'">
           <rect x="3" y="6" width="18" height="12" rx="2" />
@@ -49,13 +56,14 @@ import { useMessageStore } from '@/store/message'
 const messageStore = useMessageStore()
 
 interface TabDef {
-  key: 'home' | 'coupon' | 'order' | 'mine'
+  key: 'home' | 'group' | 'coupon' | 'order' | 'mine'
   path: string
   text: string
 }
 
 const TABS: TabDef[] = [
   { key: 'home', path: '/student/home', text: '首页' },
+  { key: 'group', path: '/student/group', text: '拼单' },
   { key: 'coupon', path: '/student/coupons-center', text: '神券' },
   { key: 'order', path: '/student/orders', text: '订单' },
   { key: 'mine', path: '/student/user', text: '我的' },
@@ -76,7 +84,7 @@ function isActive(path: string): boolean {
   left: 0;
   z-index: 100;
   display: flex;
-  background: var(--app-color-bg-card);
+  background: var(--app-grad-card);
   border-top: 1px solid var(--app-color-border);
   box-shadow: var(--app-shadow-nav);
   padding-bottom: var(--app-safe-bottom);

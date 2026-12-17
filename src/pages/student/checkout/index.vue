@@ -105,6 +105,7 @@ import { getOrderDetail, cancelOrder } from '@/api/order'
 import { useCountdown } from '@/hooks/useCountdown'
 import { usePay } from '@/hooks/usePay'
 import { useCartStore } from '@/store/cart'
+import { useLevelStore } from '@/store/level'
 import { canPayOrder } from '@/constants/enums'
 import { formatCents } from '@/utils/format'
 import { errorMessage } from '@/utils/error'
@@ -114,6 +115,7 @@ import type { PayChannelChoice } from '@/types/payment'
 const route = useRoute()
 const router = useRouter()
 const cart = useCartStore()
+const levelStore = useLevelStore()
 
 const orderId = computed(() => Number(route.params.orderId))
 
@@ -157,9 +159,14 @@ const selectedChannel = ref<PayChannelChoice>('WECHAT')
 // ---------- 支付流程（V3：mock-success 真实入账，订单 → PENDING_ACCEPT） ----------
 const { paying, payError, pay } = usePay({
   onSuccess: (payment, mockResult) => {
-    // 入账成功：清购物车（结算建单时已清，防御性幂等）+ 提示 + 跳订单详情
+    // 入账成功：清购物车（结算建单时已清，防御性幂等）+ 经验奖励提示 + 跳订单详情
     cart.clear()
-    showToast('支付成功')
+    const award = levelStore.award({ orderId: orderId.value, payCents: payment.amountCents })
+    const expNow = award.progress.exp
+    const expMax = award.progress.nextThreshold ?? expNow
+    const base = `本单实付 ¥${(payment.amountCents / 100).toFixed(2)}，+${award.gained} 经验 · 当前 LV${award.level}（${expNow}/${expMax}）`
+    const message = award.upgraded ? `${base} · 恭喜升级 LV${award.level} ${award.levelName}` : base
+    showToast({ message, duration: 4500, className: 'pay-exp-toast' })
     console.log('[pay] 入账结果:', mockResult.orderStatus)
     void router.replace(`/student/order-detail/${orderId.value}`)
   },
