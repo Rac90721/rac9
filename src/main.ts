@@ -5,6 +5,11 @@ import { createPinia } from 'pinia'
 import 'vant/es/toast/style'
 import 'vant/es/dialog/style'
 import 'vant/es/image-preview/style'
+// v5 F1：van-image 的 lazy-load 走 v-lazy 指令（IntersectionObserver），
+// 组件注册后 lazy-load 才真正生效；本项显式注册以满足"可按需懒加载"能力，
+// 首屏图默认 eager（见 AppImage 的 lazy prop），避免首屏外图片永不加载的静默降级。
+import { Lazyload } from 'vant'
+import 'vant/es/lazyload/style'
 import App from './App.vue'
 import router from './router'
 import { onUnauthorized } from '@/api/request'
@@ -20,6 +25,7 @@ const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
+app.use(Lazyload)
 
 // 401 统一处理：清用户信息（token 已由请求层清除）+ 跳登录保留回跳地址
 // （redirect 在 handler 内取当前路由，避免 request → router 循环依赖；store 在回调时已激活）

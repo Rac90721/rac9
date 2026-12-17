@@ -14,6 +14,8 @@ const SEARCH_PRODUCT_SEEDS = [
   { sku_id: 51, sku_name: '中杯', product_id: 5, product_name: '珍珠奶茶', price_cents: 900, shop_id: 1, shop_name: '第一食堂快餐', sellable: 40, status: 'ON', image_url: DISH_IMAGES[5] },
   { sku_id: 61, sku_name: '标准份', product_id: 6, product_name: '黄焖鸡米饭', price_cents: 1500, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 30, status: 'ON', image_url: DISH_IMAGES[3] },
   { sku_id: 62, sku_name: '标准份', product_id: 7, product_name: '麻辣烫', price_cents: 1200, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 20, status: 'ON', image_url: DISH_IMAGES[5] },
+  // v5 F3：补一条「炸鸡」种子（原数据无任何炸鸡商品 → 搜「炸鸡」恒 0 条/商家恒 3 家）
+  { sku_id: 71, sku_name: '标准份', product_id: 8, product_name: '香辣炸鸡', price_cents: 1800, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 18, status: 'ON', image_url: DISH_IMAGES[3] },
 ]
 
 /** 评价种子（批次 2：/shops/{id}/reviews 与提交评价共用；对齐后端 snake_case 形状） */
@@ -195,10 +197,14 @@ export function handle(
       { id: 2, campus_id: 1, name: '二食堂套餐窗口', status: 'OPEN', image_url: SHOP_COVERS[2], lng: 113.9398, lat: 22.5502, category: 'FOOD', phone: '0755-86010002', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, deliverable: true, reason: '可送' },
       { id: 3, campus_id: 1, name: '校园便利店', status: 'OPEN', image_url: SHOP_COVERS[3], lng: 113.9415, lat: 22.5471, category: 'RETAIL', phone: '0755-86010003', packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, deliverable: true, reason: '可送' },
     ]
-    // 商家搜索：模糊匹配（keyword 包含于店名）
+    // 商家搜索：模糊匹配（keyword 命中店名 **或** 该店任一商品名 → 搜「炸鸡」能出档口）
     const kw = (query.keyword ?? '').trim()
     if (!kw) return allShops
-    return allShops.filter((s) => s.name.includes(kw))
+    return allShops.filter(
+      (s) =>
+        s.name.includes(kw) ||
+        SEARCH_PRODUCT_SEEDS.some((p) => p.shop_id === s.id && p.product_name.includes(kw)),
+    )
   }
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/menu$/.test(path)) {
     const shopId = Number(path.match(/shops\/(\d+)/)?.[1] ?? 1)
@@ -513,22 +519,23 @@ export function handle(
   // ---- 订单查询 ----
   if (method === 'GET' && path === '/api/v1/orders') {
     if (!state.lastOrder) return { items: [], nextCursor: null }
-    return {
-      items: [
-        {
-          id: state.lastOrder.orderId,
-          order_no: state.lastOrder.orderNo,
-          shop_id: 1,
-          status: state.lastOrder.status,
-          total_cents: 1600,
-          biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
-          time_window: '11:00-11:30',
-          take_type: state.lastOrder.takeType,
-          created_at: state.lastOrder.createdAt,
-        },
-      ],
-      nextCursor: null,
-    }
+    const items = [
+      {
+        id: state.lastOrder.orderId,
+        order_no: state.lastOrder.orderNo,
+        shop_id: 1,
+        status: state.lastOrder.status,
+        total_cents: 1600,
+        biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
+        time_window: '11:00-11:30',
+        take_type: state.lastOrder.takeType,
+        created_at: state.lastOrder.createdAt,
+      },
+    ]
+    // v5 F3（G4）：status 条件生效（依赖 adapter 把 config.params 并入 query）
+    const status = (query.status ?? '').trim()
+    if (!status) return { items, nextCursor: null }
+    return { items: items.filter((it) => it.status === status), nextCursor: null }
   }
   if (method === 'GET' && /^\/api\/v1\/orders\/\d+$/.test(path)) {
     const orderId = Number(path.split('/').pop())

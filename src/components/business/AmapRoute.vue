@@ -37,13 +37,24 @@ import {
   lerpLngLat,
   nextStateOnTileError,
   shouldFallbackToSvg,
-  tileSubdomainOf,
-  tileUrlOf,
   type TileFailureState,
 } from '@/utils/map-source'
 import type L from 'leaflet'
 import type { LngLat } from '@/utils/geo'
 import type { LocationPoint } from '@/types/tracking'
+
+/**
+ * Leaflet 运行时引用：`import type L` 只提供类型注解，不能作为值使用。
+ * 必须在 `await import('leaflet')` 成功后赋值，所有 `LM.xxx`（值用法）之前都要判空。
+ */
+type LeafletModule = typeof import('leaflet')
+let LM: LeafletModule | null = null
+
+/** 守卫：取运行时模块（调用方已判空 LM 时不会抛；异常由 mountLeaflet 的 catch 兜底） */
+function requireLeaflet(): LeafletModule {
+  if (!LM) throw new Error('[map] leaflet runtime not ready')
+  return LM
+}
 
 interface Props {
   point?: LocationPoint | null
@@ -91,7 +102,6 @@ let endMarker: L.Marker | null = null
 let routeLine: L.Polyline | null = null
 /** 瓦片失败状态机（高德 → OSM → SVG） */
 const tileState = ref<TileFailureState>(initialTileState())
-let tileIndex = 0
 /** 骑手平滑移动动画中间态 */
 let animationFrame = 0
 let currentRiderPos: LngLat | null = null
@@ -114,7 +124,7 @@ function cssVar(name: string, fallback: string): string {
 const ICON_SIZE = 30
 
 function shopIconOf(color: string): L.DivIcon {
-  return L.divIcon({
+  return requireLeaflet().divIcon({
     className: 'amap-route__icon amap-route__icon--shop',
     html: `<svg viewBox="0 0 24 24" width="${ICON_SIZE}" height="${ICON_SIZE}">
       <circle cx="12" cy="12" r="11" fill="${color}" stroke="#fff" stroke-width="2"/>
@@ -125,7 +135,7 @@ function shopIconOf(color: string): L.DivIcon {
 }
 
 function endIconOf(color: string): L.DivIcon {
-  return L.divIcon({
+  return requireLeaflet().divIcon({
     className: 'amap-route__icon amap-route__icon--end',
     html: `<svg viewBox="0 0 24 24" width="${ICON_SIZE}" height="${ICON_SIZE}">
       <circle cx="12" cy="12" r="11" fill="${color}" stroke="#fff" stroke-width="2"/>
@@ -137,7 +147,7 @@ function endIconOf(color: string): L.DivIcon {
 
 function riderIconOf(color: string, isStale: boolean): L.DivIcon {
   const fill = isStale ? '#9aa0a6' : color
-  return L.divIcon({
+  return requireLeaflet().divIcon({
     className: 'amap-route__icon amap-route__icon--rider',
     html: `<svg viewBox="0 0 32 32" width="32" height="32">
       <circle class="amap-route__pulse" cx="16" cy="16" r="14" fill="none" stroke="${fill}" stroke-width="2" opacity="0.5"/>
@@ -164,18 +174,29 @@ watch(
 )
 
 // ---------- Leaflet 图层 ----------
-function buildTileLayer(): L.TileLayer {
-  const sub = tileSubdomainOf(tileIndex, tileState.value.source)
-  tileIndex += 1
-  return L.tileLayer(
-    (coords: L.Coords) => tileUrlOf(tileState.value.source, sub, coords.x, coords.y, coords.z),
-    { maxZoom: 19 },
-  )
+/** 高德栅格瓦片模板（免 Key）：`{s}` 由 Leaflet 按 subdomains 轮换填充 */
+const AMAP_TILE_TEMPLATE =
+  'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'
+/** OSM 备用源模板（WGS-84，需坐标纠偏） */
+const OSM_TILE_TEMPLATE = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+
+/**
+ * 构建瓦片图层（字符串模板 + subdomains 轮换）。
+ * leaflet 1.9 的 tileLayer 接受字符串模板；subdomains 数组让每个瓦片随机挑一个子域，
+ * 分散单域限流。LM 未就绪返回 null（调用方负责降级）。
+ */
+function buildTileLayer(): L.TileLayer | null {
+  if (!LM) return null
+  const source = tileState.value.source
+  return LM.tileLayer(source === 'amap' ? AMAP_TILE_TEMPLATE : OSM_TILE_TEMPLATE, {
+    maxZoom: 19,
+    subdomains: source === 'amap' ? ['1', '2', '3', '4'] : ['a', 'b', 'c'],
+  })
 }
 
 /** 重建 marker/折线（切源后坐标口径变化需重投影） */
 function renderLayers(): void {
-  if (!map) return
+  if (!map || !LM) return
   shopMarker?.remove()
   endMarker?.remove()
   routeLine?.remove()
@@ -194,15 +215,15 @@ function renderLayers(): void {
 
   const bounds: L.LatLngExpression[] = []
   if (start) {
-    shopMarker = L.marker([start.lat, start.lng], { icon: shopIconOf(primaryColor) }).addTo(map)
+    shopMarker = LM.marker([start.lat, start.lng], { icon: shopIconOf(primaryColor) }).addTo(map)
     bounds.push([start.lat, start.lng])
   }
   if (end) {
-    endMarker = L.marker([end.lat, end.lng], { icon: endIconOf(successColor) }).addTo(map)
+    endMarker = LM.marker([end.lat, end.lng], { icon: endIconOf(successColor) }).addTo(map)
     bounds.push([end.lat, end.lng])
   }
   if (start && end) {
-    routeLine = L.polyline(
+    routeLine = LM.polyline(
       [
         [start.lat, start.lng],
         [end.lat, end.lng],
@@ -213,7 +234,7 @@ function renderLayers(): void {
   // 骑手 marker：sharing 且有坐标才显示
   const rider = props.sharing ? projectOf(props.riderLngLat) : null
   if (rider) {
-    riderMarker = L.marker([rider.lat, rider.lng], {
+    riderMarker = LM.marker([rider.lat, rider.lng], {
       icon: riderIconOf(priceColor, props.stale),
       zIndexOffset: 500,
     }).addTo(map)
@@ -221,14 +242,20 @@ function renderLayers(): void {
     currentRiderPos = rider
   }
   if (bounds.length > 0) {
-    map.fitBounds(L.latLngBounds(bounds), { padding: [36, 36] })
+    map.fitBounds(LM.latLngBounds(bounds), { padding: [36, 36] })
   }
 }
 
 function switchTileSource(): void {
   if (!map || !tileLayer) return
   map.removeLayer(tileLayer)
+  tileLayer = null
   tileLayer = buildTileLayer()
+  if (!tileLayer) {
+    mode.value = 'fallback'
+    destroyLeaflet()
+    return
+  }
   tileLayer.on('tileerror', onTileError)
   tileLayer.addTo(map)
   renderLayers() // 坐标口径随源切换重投影
@@ -263,8 +290,14 @@ function destroyLeaflet(): void {
 async function mountLeaflet(): Promise<void> {
   try {
     // 异步加载（独立 chunk 不进主包）：leaflet 运行时 + 样式
-    const L = (await import('leaflet')).default
+    const mod = await import('leaflet')
     await import('leaflet/dist/leaflet.css')
+    // 运行时引用（值用法）统一走模块级 LM：`import type L` 只给类型，不能当值用
+    LM = mod.default as unknown as LeafletModule
+    if (!LM) {
+      mode.value = 'fallback'
+      return
+    }
 
     const el = mapEl.value
     if (!el) {
@@ -272,14 +305,20 @@ async function mountLeaflet(): Promise<void> {
       return
     }
 
-    map = L.map(el, { zoomControl: false, attributionControl: false })
+    map = LM.map(el, { zoomControl: false, attributionControl: false })
     tileLayer = buildTileLayer()
+    if (!tileLayer) {
+      mode.value = 'fallback'
+      destroyLeaflet()
+      return
+    }
     tileLayer.on('tileerror', onTileError)
     tileLayer.addTo(map)
     renderLayers()
     setTimeout(() => map?.invalidateSize(), 300)
-  } catch {
-    // 异步加载失败（离线/网络受限）→ SVG 兜底
+  } catch (e) {
+    // 异步加载失败（离线/网络受限）→ SVG 兜底（可观测告警，便于定位降级原因）
+    console.warn('[map] leaflet fallback:', e)
     mode.value = 'fallback'
   }
 }
@@ -308,7 +347,7 @@ function animateRiderTo(target: LngLat): void {
 watch(
   () => props.riderLngLat,
   (geo) => {
-    if (mode.value !== 'leaflet' || !map) return
+    if (mode.value !== 'leaflet' || !map || !LM) return
     if (!props.sharing || !geo) {
       // 停止共享/坐标缺失：移除骑手 marker
       riderMarker?.remove()
@@ -321,7 +360,7 @@ watch(
     if (!riderMarker) {
       // 首帧直接落位（无动画），随后 3.5s 缓动
       const priceColor = cssVar('--app-color-price', '#ff3b30')
-      riderMarker = L.marker([projected.lat, projected.lng], {
+      riderMarker = LM.marker([projected.lat, projected.lng], {
         icon: riderIconOf(priceColor, props.stale),
         zIndexOffset: 500,
       }).addTo(map)
@@ -356,7 +395,7 @@ onUnmounted(() => {
   &__container {
     width: 100%;
     height: 220px;
-    border-radius: var(--app-radius-lg);
+    border-radius: var(--app-radius-xl);
     background: var(--app-color-bg-page);
     overflow: hidden;
     z-index: 0; // Leaflet 瓦片层 z-index 收敛在组件内，不遮罩页面弹层

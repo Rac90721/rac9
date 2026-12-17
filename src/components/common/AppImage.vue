@@ -4,7 +4,7 @@
     :src="src"
     :alt="alt"
     fit="cover"
-    lazy-load
+    :lazy-load="lazy"
     class="app-image"
     @error="failed = true"
     @load="failed = false"
@@ -35,18 +35,25 @@ import { ref, watch } from 'vue'
 
 /**
  * 图片组件封装（后端暂无图片字段，为补图后的即插即用预留）：
- * - 懒加载：van-image lazy-load（Vant 4 内置，无需额外注册）
+ * - 加载策略：默认 **eager**（立即加载）。`van-image` 的 `lazy-load` 依赖 `v-lazy` 指令
+ *   （IntersectionObserver），未注册时图片会静默停在占位态；即便已注册（main.ts 中
+ *   `app.use(Lazyload)`），首屏外图片也需要滚动进入视口才发起请求。
+ *   本地素材单图 ≤60KB，全量 eager 成本可接受且保证"进页面即真图"，
+ *   故默认 `lazy = false`；确实需要按需加载时显式传 `lazy`。
  * - 加载失败 / 无图：渲染 fallback 插槽（业务方自定义占位，缺省为图标占位）
  * - WebP 预留：后端若提供 image_url 并支持 webp 变体，可在 src 计算中加后缀检测
  */
 interface Props {
   src?: string | null
   alt?: string
+  /** true = 交给 v-lazy 按需加载；默认 false（eager，立即加载） */
+  lazy?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   src: null,
   alt: '',
+  lazy: false,
 })
 
 const failed = ref(false)
@@ -65,13 +72,14 @@ watch(
   border-radius: inherit;
 }
 
+// 兜底色块：主色柔化底（不使用纯灰块）
 .app-image__fallback {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 100%;
-  background: var(--app-color-bg-page);
+  background: var(--app-color-primary-soft);
   border-radius: inherit;
 }
 
@@ -90,7 +98,7 @@ watch(
     inset: 0;
     background: linear-gradient(90deg, transparent, rgb(255 255 255 / 70%), transparent);
     transform: translateX(-100%);
-    animation: app-shimmer 1.4s infinite;
+    animation: app-shimmer 1.2s infinite;
   }
 }
 

@@ -38,10 +38,75 @@ export function buildMockPath(baseURL: string | undefined, url: string | undefin
   return { path: parsed.pathname, query }
 }
 
+/**
+ * 合并 query 与 axios `config.params`（纯函数，可单测）。
+ *
+ * 背景（v5 F3）：真实请求层把 GET 参数放在 `config.params`，axios 会在真正发请求时
+ * 序列化进 URL；而 adapter 直接读 `config.url` —— 不带 params 的 mock 请求于是丢失
+ * 了 keyword / status 等条件（搜索永远空、订单状态筛选失效）。
+ * 这里把 params 按 axios 默认规则并入 query：对象 → 逐键展开；数组 → `join(',')`；
+ * `undefined|null` 跳过；Date → ISO 字符串；其余走 String()。
+ */
+export function mergeParams(
+  query: Record<string, string>,
+  params: unknown,
+): Record<string, string> {
+  const merged: Record<string, string> = { ...query }
+  if (params === undefined || params === null) return merged
+
+  // URLSearchParams：直接按已序列化键值对合并
+  if (typeof URLSearchParams !== 'undefined' && params instanceof URLSearchParams) {
+    params.forEach((value, key) => {
+      merged[key] = value
+    })
+    return merged
+  }
+
+  // 字符串：按 query string 解析后合并（覆盖同名键）
+  if (typeof params === 'string') {
+    const text = params.startsWith('?') ? params.slice(1) : params
+    if (!text) return merged
+    new URLSearchParams(text).forEach((value, key) => {
+      merged[key] = value
+    })
+    return merged
+  }
+
+  if (typeof params !== 'object') return merged
+
+  const put = (key: string, value: unknown): void => {
+    if (value === undefined || value === null) return
+    if (Array.isArray(value)) {
+      const joined = value
+        .filter((item) => item !== undefined && item !== null)
+        .map((item) => String(item))
+        .join(',')
+      if (joined !== '') merged[key] = joined
+      return
+    }
+    if (value instanceof Date) {
+      merged[key] = value.toISOString()
+      return
+    }
+    if (typeof value === 'object') {
+      merged[key] = JSON.stringify(value)
+      return
+    }
+    merged[key] = String(value)
+  }
+
+  for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
+    put(key, value)
+  }
+  return merged
+}
+
 export const axiosMockAdapter: AxiosAdapter = async (
   config: InternalAxiosRequestConfig,
 ): Promise<AxiosResponse> => {
-  const { path, query } = buildMockPath(config.baseURL, config.url)
+  const { path, query: urlQuery } = buildMockPath(config.baseURL, config.url)
+  // F3：把 axios 的 config.params 并入 query（与真实请求 URL 等价）
+  const query = mergeParams(urlQuery, config.params)
 
   let body: unknown = config.data
   if (typeof body === 'string') {
