@@ -58,3 +58,41 @@
    首页的秒杀（flash-1..4）与猜你喜欢（guess-0..5）已错开；`recommend-config` 的 8 条候选已改为互不相同 key。
 6. 尺寸按 2× DPR 显示尺寸定档（金刚区 52px → 160px、菜品 88px → 220px、封面 96px → 200px、Banner 750px 全宽），兼顾清晰度与体积。
 7. 更换素材：把新图放进 `app/backend/data/uploads/seed/` 并更新 `scripts/build-assets.py` 的映射，重跑脚本即可（key 不变，零代码改动）。
+
+---
+
+<!-- v8-named-images:start -->
+
+## v8 一菜一图（named/*.webp · 191 张）
+
+按 200 个菜名逐菜配实物照：**191 张** `dishes/named/nNNN.webp`（`n000`–`n199` 编号 = 菜名清单索引，跳过 9 个 fallback 索引），合计约 **1821KB**（单张 2.3KB–17.8KB，≤18KB）。
+
+| 项 | 值 |
+|---|---|
+| 生成脚本 | `scripts/build-named-assets.py`（重跑见 `scripts/README.md`） |
+| 原料（外部） | `D:\外卖平台\v8-dish\manifest_raw.json` + `raw/<file>`（Bing 图片按菜名检索） |
+| 尺寸/质量 | 中心裁方 → 288×288 → webp quality 60（>18KB 自动降档 q50/256px…） |
+| 张数/总量 | 191 张 / 1864746 字节（单张最大 18222 字节 = n023） |
+| 代码映射 | `src/constants/dishNamedImages.ts`（自动生成，勿手改） |
+| 来源披露 | 完整 URL 清单见 `deliverables/qa-acceptance/v8/manifest_raw.json` |
+
+**9 个 fallback 菜名**（爬图跑偏，主理人目检裁定不用爬图 → 回落 `gen-*` 品类图）：
+
+| 索引 | 菜名 | art（回落文件） |
+|---|---|---|
+| 070 | 水果盒子 | `gen-fruit-box.webp` |
+| 072 | 鲜果切盒 | `gen-fruit-box.webp` |
+| 073 | 什锦鲜果盒 | `gen-fruit-box.webp` |
+| 075 | 草莓蓝莓鲜果杯 | `gen-fruit-berry.webp` |
+| 076 | 蓝莓鲜果杯 | `gen-fruit-berry.webp` |
+| 085 | 杂粮饭轻食碗 | `gen-salad.webp` |
+| 096 | 美式咖啡 | `gen-coffee.webp` |
+| 100 | 丝绒拿铁 | `gen-coffee.webp` |
+| 195 | 芝士蛋糕 | `gen-cake.webp` |
+
+**别名**：运营位菜名 `珍珠奶茶（中杯）` → 正名 `珍珠奶茶`（`n042`），见 `DISH_NAME_ALIASES`。
+
+**合规声明**：191 张实物照来自 Bing 图片按菜名检索的公开图片（URL 见上表清单），仅作本项目演示/教学素材；
+版权归原作者，如需商用请替换为自有素材（替换后重跑 `scripts/build-named-assets.py`，零代码改动）。
+
+<!-- v8-named-images:end -->

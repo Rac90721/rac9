@@ -74,33 +74,33 @@ describe('Banner 配置：完整性校验', () => {
   })
 })
 
-describe('v7 秒杀配置：4 品配图与菜名同源（禁止再挂 misc/flash-* / dish-*）', () => {
-  /** 期望菜名 → 品类图 art（宫保→gongbao、珍珠奶茶→milk-tea、拉面→beef-noodle、汉堡→burger） */
-  const EXPECTED_ARTS: Record<string, string> = {
-    宫保鸡丁饭: 'gongbao',
-    '珍珠奶茶（中杯）': 'milk-tea',
-    拉面套餐: 'beef-noodle',
-    汉堡薯条双人餐: 'burger',
+describe('v8 秒杀配置：4 品配图与菜名同源一菜一图（named/nNNN，禁止再挂 misc/flash-* / dish-*）', () => {
+  /** 期望菜名 → 本地 named 实物图 id（宫保鸡丁饭 n008 / 珍珠奶茶（中杯）别名 → n042 / 拉面套餐 n198 / 汉堡薯条双人餐 n199） */
+  const EXPECTED_NAMES: Record<string, string> = {
+    宫保鸡丁饭: 'n008',
+    '珍珠奶茶（中杯）': 'n042',
+    拉面套餐: 'n198',
+    汉堡薯条双人餐: 'n199',
   }
 
-  it('4 项商品都在，且本地图命中对应 dishes/gen-*（文件真实存在）', () => {
+  it('4 项商品都在，且本地图命中 dishes/named/nNNN（文件真实存在）', () => {
     expect(FLASH_SALE_ITEMS).toHaveLength(4)
-    expect(FLASH_SALE_ITEMS.map((i) => i.name)).toEqual(Object.keys(EXPECTED_ARTS))
+    expect(FLASH_SALE_ITEMS.map((i) => i.name)).toEqual(Object.keys(EXPECTED_NAMES))
     for (const item of FLASH_SALE_ITEMS) {
-      const art = EXPECTED_ARTS[item.name]!
-      expect(item.imageUrl, `${item.name} 应命中 gen-${art}`).toContain(`gen-${art}`)
+      const id = EXPECTED_NAMES[item.name]!
+      expect(item.imageUrl, `${item.name} 应命中 named/${id}`).toContain(`dishes/named/${id}.webp`)
       // 命中本地打包资产（非远程 fallback），且不再出现旧错配素材
       expect(item.imageUrl, item.name).not.toMatch(/^https?:\/\//)
       expect(item.imageUrl, item.name).not.toMatch(/misc\/flash|dish-[345]|guess-|shop-|rice-[ab]/)
-      const file = resolve(process.cwd(), `src/assets/images/dishes/gen-${art}.webp`)
-      expect(existsSync(file), `缺少品类图 ${file}`).toBe(true)
+      const file = resolve(process.cwd(), `src/assets/images/dishes/named/${id}.webp`)
+      expect(existsSync(file), `缺少实物图 ${file}`).toBe(true)
     }
   })
 
-  it('home-config 源码不再引用 misc/flash-*，本地 key 统一走 dishes/gen-', () => {
+  it('home-config 源码不再引用 misc/flash-*，本地 key 统一走 resolveDishLocalKey（named 优先）', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/constants/home-config.ts'), 'utf8')
     expect(source).not.toContain('misc/flash')
-    expect(source).toContain('dishes/gen-')
+    expect(source).toContain('resolveDishLocalKey')
   })
 
   it('4 张秒杀图互不相同（同一屏不重复同一图），价格口径未变（¥9.90 / ¥6.90 / ¥12.90 / ¥15.80）', () => {
