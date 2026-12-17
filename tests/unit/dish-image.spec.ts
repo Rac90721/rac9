@@ -62,13 +62,17 @@ describe('resolveDishArt：关键词优先 + 类目默认', () => {
   })
 })
 
-describe('resolveDishImage：只出本地 gen-* 图', () => {
-  it('菜名解析到 gen-* webp（不含 dish-3/4/5、guess-*、shop-*）', () => {
+describe('resolveDishImage：只出本地打包图（v8 一菜一图 named/ 优先，miss 回落 gen-*）', () => {
+  it('菜名解析到本地 webp（不含 dish-3/4/5、guess-*、shop-*、misc/）', () => {
     for (const name of ['宫保鸡丁饭', '珍珠奶茶', '黄焖鸡米饭', '麻辣烫', '矿泉水 550ml', '脆皮炸鸡']) {
       const url = resolveDishImage(name)
-      expect(url).toMatch(/gen-[a-z-]+/)
-      expect(url).not.toMatch(/dish-[345]|guess-|shop-/)
+      expect(url).toMatch(/(dishes\/named\/n\d{3}|dishes\/gen-[a-z-]+)\.webp$/)
+      expect(url).not.toMatch(/dish-[345]|guess-|shop-|misc\//)
     }
+  })
+
+  it('9 个 fallback 菜名回落 gen-*（美式咖啡 → gen-coffee）', () => {
+    expect(resolveDishImage('美式咖啡')).toContain('dishes/gen-coffee.webp')
   })
 
   it('同类两菜出不同图（宫保鸡丁 vs 黄焖鸡）', () => {

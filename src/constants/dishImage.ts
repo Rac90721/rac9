@@ -1,13 +1,16 @@
 /**
- * v6 菜品图物对应映射（US-01 / R-01）。
+ * v6 菜品图物对应映射（US-01 / R-01）；v8 起一菜一图优先。
  *
- * 33 张品类图（主理人 ImageGen → scripts/build-assets-v6.py → dishes/gen-*.webp；D-06 追加 4 张水果图）。
+ * 33 张品类图（主理人 ImageGen → scripts/build-assets-v6.py → dishes/gen-*.webp；D-06 追加 4 张水果图）；
+ * v8 追加 191 张按菜名检索的实物图（dishes/named/nNNN.webp，见 dishNamedImages.ts，9 个 fallback 除外）。
  * 规则（硬）：
  * - `resolveDishArt(name, kind?)` 先按**有序关键词**命中（先命中先用），未命中回落类目默认图；
- * - `resolveDishImage(name, kind?)` 返回本地打包后的 `dishes/gen-*` URL（禁止 dish-3/4/5、rice-*、guess-*、shop-*）；
+ * - `resolveDishImage(name, kind?)`：菜名在 v8 一菜一图名单（含别名）→ 本地 named 实物图；
+ *   否则（含 9 个 fallback）回落 art 品类图 `dishes/gen-*`（禁止 dish-3/4/5、rice-*、guess-*、shop-*）；
  * - 不在此模块顶层调用 getLocalImages（vite config 依赖链会崩）——函数内 try/catch。
  */
 import { getLocalImages } from './localImages'
+import { DISH_NAME_ALIASES, DISH_NAMED_IMAGES } from './dishNamedImages'
 
 /** 33 张品类图 key（webp 文件 = dishes/gen-{key}.webp） */
 export const DISH_ART_KEYS = [
@@ -152,6 +155,50 @@ export function dishArtImage(art: DishArtKey | string): string {
   return `/src/assets/images/${key}.webp`
 }
 
+/**
+ * v8：菜名（或别名）→ 本地实物图 id（`nNNN`）；不在 200 名单或属 9 个 fallback 时返回 null。
+ * 仅查表（纯函数，无 IO）：`DISH_NAMED_IMAGES[name]`，miss 再查 `DISH_NAME_ALIASES[name]`（正名或 id）。
+ */
+export function resolveDishNamedId(name: string): string | null {
+  const text = (name ?? '').trim()
+  if (!text) return null
+  const direct = DISH_NAMED_IMAGES[text]
+  if (direct) return direct
+  const aliased = DISH_NAME_ALIASES[text]
+  if (!aliased) return null
+  const mapped = DISH_NAMED_IMAGES[aliased] ?? (/^n\d{3}$/.test(aliased) ? aliased : null)
+  return mapped ?? null
+}
+
+/** v8：按实物图 id 取本地打包 URL（`getLocalImages()['dishes/named/'+id]`；缺失同口径兜底相对路径） */
+export function dishNamedImageFile(id: string): string {
+  const key = `dishes/named/${id}`
+  try {
+    const map = getLocalImages()
+    const hit = map[key]
+    if (hit) return hit
+  } catch {
+    // 非 vite 运行时（config 打包上下文 / 纯 node）→ 相对路径兜底
+  }
+  return `/src/assets/images/${key}.webp`
+}
+
+/** v8：菜名 → 本地实物图 URL；非 named 名单（含 9 个 fallback）返回 null（由调用方回落 art） */
+export function resolveDishNamed(name: string): string | null {
+  const id = resolveDishNamedId(name)
+  return id ? dishNamedImageFile(id) : null
+}
+
+/**
+ * v8：菜名 → 本地素材 key（无扩展名，供 withLocalFallback 用）。
+ * named 名单 → `dishes/named/nNNN`；否则 → `dishes/gen-<art>`。
+ */
+export function resolveDishLocalKey(name: string, kind?: string | null): string {
+  const id = resolveDishNamedId(name)
+  if (id) return `dishes/named/${id}`
+  return `dishes/gen-${resolveDishArt(name, kind)}`
+}
+
 /** 新店封面（v6：本类目池内第 id % pool.length 个品类图；具体池由调用方传入） */
 export function resolveShopCover(kind: string | null | undefined, id: number, pool: DishArtKey[]): string {
   const list = pool.length > 0 ? pool : (['gaifan'] as DishArtKey[])
@@ -159,9 +206,13 @@ export function resolveShopCover(kind: string | null | undefined, id: number, po
 }
 
 /**
- * 菜名 → 本地打包图 URL（dishes/gen-*.webp）。
+ * 菜名 → 本地打包图 URL。
+ * v8 一菜一图优先：名单内（含别名）→ `dishes/named/nNNN.webp`；否则（9 个 fallback / 未知菜名）
+ * 回落 v6 品类图 `dishes/gen-*.webp`。
  */
 export function resolveDishImage(name: string, kind?: string | null): string {
+  const namedId = resolveDishNamedId(name)
+  if (namedId) return dishNamedImageFile(namedId)
   const art = resolveDishArt(name, kind)
   return dishArtImage(art)
 }

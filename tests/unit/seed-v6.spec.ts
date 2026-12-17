@@ -9,7 +9,7 @@ import {
   v6SkuCount,
 } from '../e2e/mock/seed-v6'
 import { KIND_PRICE_BANDS, PRICE_BANDS, ANCHOR_BANDS, inPriceBand } from '@/constants/v6-price-band'
-import { resolveDishArt, resolveDishImage } from '@/constants/dishImage'
+import { resolveDishArt, resolveDishImage, resolveDishLocalKey } from '@/constants/dishImage'
 import { matchShopKeyword } from '@/utils/shop-search'
 
 const shops = generateV6Shops()
@@ -120,12 +120,12 @@ describe('seed-v6：图物对应（K3 / K4）', () => {
     expect(bad).toEqual([])
   })
 
-  it('每个菜品名 → 对应 art（100%），src 走 gen-* 本地图', () => {
+  it('每个菜品名 → 对应 art（100%），src 走本地一菜一图 named/（9 fallback 回落 gen-*）', () => {
     const fallback: string[] = []
     for (const s of shops) {
       for (const p of s.products) {
         if (resolveDishArt(p.name, s.kind) !== p.art) fallback.push(`${p.name} → ${p.art}`)
-        expect(resolveDishImage(p.name, s.kind)).toContain(`gen-${p.art}`)
+        expect(resolveDishImage(p.name, s.kind)).toContain(resolveDishLocalKey(p.name, s.kind))
       }
     }
     expect(fallback).toEqual([])

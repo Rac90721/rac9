@@ -1,0 +1,314 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""v8 一菜一图素材构建脚本（从外部爬图原料 → 仓库内 webp + 映射 TS + README 披露）。
+
+用法（仓库根目录）：
+    "C:/Users/Admin（无密码）/.workbuddy/binaries/python/envs/default/Scripts/python.exe" \
+        scripts/build-named-assets.py
+
+输入（**外部素材目录，不在仓库内**，默认 `D:\\外卖平台\\v8-dish`，可用环境变量 V8_DISH_DIR 覆盖）：
+    - manifest_raw.json：200 条 {i, name, art, file, src, w, h, ok, cropBand?, ...}（来源 URL + 原始文件）
+    - raw/<file>：按菜名检索下载的原始实拍图（首轮 Bing；复检（r2/r3）替换带水印/广告图，走 360/百度干净图源）
+输出（仓库内，全部可复现）：
+    - src/assets/images/dishes/named/n{i:03d}.webp（跳过 9 个 fallback 索引 → 191 张）
+        cropBand（昵图网 nximg 来源，底部 8.5% 为水印带）→ 先裁掉水印带
+        → 中心裁方 → 288×288 → webp quality 60 → 单张 >18KB 降档（q50 / 256px…）
+    - src/constants/dishNamedImages.ts（AUTO-GENERATED，勿手改）
+    - src/assets/images/README.md 追加/更新「v8 一菜一图」披露节
+
+依赖：Pillow（`envs/default` 解释器自带；若 `python` 无 PIL，请改用上面的绝对路径）。
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover - 环境提示
+    sys.exit("缺少 Pillow：请用 envs/default 解释器运行本脚本（见文件头用法）。")
+
+# ---------- 路径与常量 ----------
+ROOT = Path(__file__).resolve().parents[1]
+SRC_DIR = Path(os.environ.get("V8_DISH_DIR", r"D:\外卖平台\v8-dish"))
+MANIFEST_PATH = SRC_DIR / "manifest_raw.json"
+RAW_DIR = SRC_DIR / "raw"
+OUT_DIR = ROOT / "src" / "assets" / "images" / "dishes" / "named"
+TS_PATH = ROOT / "src" / "constants" / "dishNamedImages.ts"
+README_PATH = ROOT / "src" / "assets" / "images" / "README.md"
+
+# 主理人目检裁定：9 个索引爬图不合格 → 不用爬图，回落现有 gen-* 品类图（art 本就贴切）
+SKIP_INDEXES = {70, 72, 73, 75, 76, 85, 96, 100, 195}
+
+MAX_BYTES_PER_IMAGE = 18 * 1024  # 单张上限 18KB
+TOTAL_BUDGET_BYTES = int(2.2 * 1024 * 1024)  # 191 张总量预算 2.2MB（超出则继续降最大的）
+EXPECTED_TOTAL = 200
+EXPECTED_BUILT = EXPECTED_TOTAL - len(SKIP_INDEXES)  # 191
+
+# 压缩阶梯：(边长 px, webp quality)，按序取第一个 ≤ 单张上限的方案
+LADDER: list[tuple[int, int]] = [
+    (288, 60),
+    (288, 50),
+    (256, 50),
+    (256, 45),
+    (224, 45),
+    (224, 40),
+    (192, 40),
+    (160, 40),
+    (160, 35),
+    (128, 35),
+]
+
+# 别名表（运营位带规格的菜名 → 正名；正名必须存在于 200 名单内）
+ALIASES: dict[str, str] = {
+    "珍珠奶茶（中杯）": "珍珠奶茶",
+    "珍珠奶茶(中杯)": "珍珠奶茶",
+}
+
+
+def load_manifest() -> list[dict]:
+    """读取 manifest_raw.json（兼容 list 或 {items:[...]} 形态），校验 200 条且 ok。"""
+    if not MANIFEST_PATH.exists():
+        sys.exit(f"找不到素材清单：{MANIFEST_PATH}（可用环境变量 V8_DISH_DIR 指向 v8-dish 目录）")
+    raw = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    entries = raw if isinstance(raw, list) else raw.get("items") or raw.get("entries") or []
+    if len(entries) != EXPECTED_TOTAL:
+        sys.exit(f"清单应为 {EXPECTED_TOTAL} 条，实际 {len(entries)} 条：{MANIFEST_PATH}")
+    seen: set[int] = set()
+    for entry in entries:
+        i = int(entry["i"])
+        if i in seen:
+            sys.exit(f"清单索引重复：i={i}")
+        seen.add(i)
+        if not entry.get("name"):
+            sys.exit(f"清单第 {i} 条缺少菜名")
+    return sorted(entries, key=lambda e: int(e["i"]))
+
+
+def center_square(img: Image.Image) -> Image.Image:
+    """中心裁成正方形（不拉伸、不变形）。"""
+    w, h = img.size
+    side = min(w, h)
+    left = (w - side) // 2
+    top = (h - side) // 2
+    return img.crop((left, top, left + side, top + side))
+
+
+def encode_webp(square: Image.Image, side: int, quality: int) -> bytes:
+    """裁方后的图 → 目标边长 → webp 字节（方法 6 追求更小体积）。"""
+    resized = square.resize((side, side), Image.LANCZOS)
+    buf = io.BytesIO()
+    resized.save(buf, format="WEBP", quality=quality, method=6)
+    return buf.getvalue()
+
+
+# 底部水印带裁剪比例：昵图网(nximg)图片底部 8.5% 有「昵图网 www.nipic.cn + ID/NO」水印行
+BAND_CROP = 0.085
+
+
+def crop_bottom_band(img: Image.Image) -> Image.Image:
+    """裁掉底部水印带（仅用于 manifest 标记 cropBand 的来源）。"""
+    w, h = img.size
+    return img.crop((0, 0, w, int(round(h * (1.0 - BAND_CROP)))))
+
+
+def build_one(raw_path: Path, candidate_index: int = 0, crop_band: bool = False) -> tuple[bytes, int, int, int]:
+    """把一张原图压到 ≤ 单张上限；返回 (bytes, side, quality, 使用的阶梯序号)。"""
+    with Image.open(raw_path) as opened:
+        img = opened.convert("RGB")
+        if crop_band:
+            img = crop_bottom_band(img)
+        square = center_square(img)
+        for idx in range(candidate_index, len(LADDER)):
+            side, quality = LADDER[idx]
+            data = encode_webp(square, side, quality)
+            if len(data) <= MAX_BYTES_PER_IMAGE or idx == len(LADDER) - 1:
+                return data, side, quality, idx
+    raise RuntimeError(f"无法压缩：{raw_path}")  # pragma: no cover
+
+
+def reencode(raw_path: Path, candidate_index: int, crop_band: bool = False) -> tuple[bytes, int, int, int] | None:
+    """总量超预算时，对最大的一张再降一档；已是阶梯末档返回 None。"""
+    next_index = candidate_index + 1
+    if next_index >= len(LADDER):
+        return None
+    return build_one(raw_path, next_index, crop_band)
+
+
+def write_ts(rows: list[dict]) -> None:
+    """生成 src/constants/dishNamedImages.ts（自动生成，勿手改）。"""
+    lines: list[str] = []
+    lines.append("/**")
+    lines.append(
+        f" * v8 一菜一图映射（AUTO-GENERATED by scripts/build-named-assets.py — 请勿手改）。"
+    )
+    lines.append(" *")
+    lines.append(f" * 菜名 → 本地实物图 id（nNNN = src/assets/images/dishes/named/nNNN.webp，共 {len(rows)} 张）。")
+    lines.append(" * 构建：中心裁方 → 288×288 → webp（单张 ≤18KB）；来源为按菜名检索的实拍图（Bing/360/百度），")
+    lines.append(" * 仅演示用途，清单见 deliverables/qa-acceptance/v8/manifest_raw.json。")
+    lines.append(" * 9 个爬图跑偏的菜名**不在此表**，由 dishImage.ts 回落 art 品类图（gen-*）。")
+    lines.append(" */")
+    lines.append("export const DISH_NAMED_IMAGES: Record<string, string> = {")
+    for row in rows:
+        name = row["name"].replace("\\", "\\\\").replace("'", "\\'")
+        lines.append(f"  '{name}': 'n{row['i']:03d}',")
+    lines.append("}")
+    lines.append("")
+    lines.append("/** 别名 → 正名（秒杀等运营位带规格的菜名；正名 ∈ DISH_NAMED_IMAGES） */")
+    lines.append("export const DISH_NAME_ALIASES: Record<string, string> = {")
+    for alias, canonical in ALIASES.items():
+        lines.append(f"  '{alias}': '{canonical}',")
+    lines.append("}")
+    lines.append("")
+    TS_PATH.write_text("\n".join(lines), encoding="utf-8")
+
+
+def update_readme(rows: list[dict], skipped: list[dict], replaced: int = 0) -> None:
+    """更新 README「v8 一菜一图」节（以标记块幂等替换）。"""
+    total = sum(r["bytes"] for r in rows)
+    band = sum(1 for r in rows if r.get("cropBand"))
+    max_row = max(rows, key=lambda r: r["bytes"])
+    min_row = min(rows, key=lambda r: r["bytes"])
+    start_marker = "<!-- v8-named-images:start -->"
+    end_marker = "<!-- v8-named-images:end -->"
+    lines: list[str] = []
+    lines.append(start_marker)
+    lines.append("")
+    lines.append("## v8 一菜一图（named/*.webp · 191 张）")
+    lines.append("")
+    lines.append(
+        f"按 200 个菜名逐菜配实物照：**{len(rows)} 张** `dishes/named/nNNN.webp`"
+        f"（`n000`–`n199` 编号 = 菜名清单索引，跳过 9 个 fallback 索引），"
+        f"合计约 **{total / 1024:.0f}KB**（单张 {min_row['bytes'] / 1024:.1f}KB–{max_row['bytes'] / 1024:.1f}KB，≤18KB）；"
+        f"其中 {band} 张为去水印处理（裁去底部 8.5% 水印带），另有 {replaced} 张带水印/广告字样/一图多名的图片已在复检中重新检索替换。"
+    )
+    lines.append("")
+    lines.append("| 项 | 值 |")
+    lines.append("|---|---|")
+    lines.append("| 生成脚本 | `scripts/build-named-assets.py`（重跑见 `scripts/README.md`） |")
+    lines.append(f"| 原料（外部） | `D:\\外卖平台\\v8-dish\\manifest_raw.json` + `raw/<file>`（按菜名检索实拍图：首轮 Bing；复检替换 {replaced} 张走 360/百度干净图源白名单） |")
+    lines.append(f"| 尺寸/质量 | `cropBand` 来源先裁底部 8.5% 水印带（产物 {band} 张）→ 中心裁方 → 288×288 → webp quality 60（>18KB 自动降档 q50/256px…） |")
+    lines.append(f"| 张数/总量 | {len(rows)} 张 / {total} 字节（单张最大 {max_row['bytes']} 字节 = n{max_row['i']:03d}） |")
+    lines.append("| 代码映射 | `src/constants/dishNamedImages.ts`（自动生成，勿手改） |")
+    lines.append("| 来源披露 | 完整 URL 清单见 `deliverables/qa-acceptance/v8/manifest_raw.json` |")
+    lines.append("")
+    lines.append("**9 个 fallback 菜名**（爬图跑偏，主理人目检裁定不用爬图 → 回落 `gen-*` 品类图）：")
+    lines.append("")
+    lines.append("| 索引 | 菜名 | art（回落文件） |")
+    lines.append("|---|---|---|")
+    for entry in skipped:
+        lines.append(f"| {int(entry['i']):03d} | {entry['name']} | `gen-{entry['art']}.webp` |")
+    lines.append("")
+    lines.append("**别名**：运营位菜名 `珍珠奶茶（中杯）` → 正名 `珍珠奶茶`（`n042`），见 `DISH_NAME_ALIASES`。")
+    lines.append("")
+    lines.append("**合规声明**：191 张实物照来自公开图片检索（URL 见上表清单），已裁去图库水印并替换带广告字样的图片，仅作本项目演示/教学素材；")
+    lines.append("版权归原作者，如需商用请替换为自有素材（替换后重跑 `scripts/build-named-assets.py`，零代码改动）。")
+    lines.append("")
+    lines.append(end_marker)
+
+    block = "\n".join(lines)
+    content = README_PATH.read_text(encoding="utf-8") if README_PATH.exists() else ""
+    pattern = re.compile(re.escape(start_marker) + r".*?" + re.escape(end_marker), re.S)
+    if pattern.search(content):
+        new_content = pattern.sub(lambda _m: block, content)
+    else:
+        new_content = content.rstrip() + "\n\n---\n\n" + block + "\n"
+    README_PATH.write_text(new_content, encoding="utf-8")
+
+
+def main() -> None:
+    entries = load_manifest()
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    # 产物文件名由清单索引唯一确定（n000–n199），逐张覆盖写；无需删除旧文件
+
+    built: list[dict] = []
+    skipped: list[dict] = []
+    for entry in entries:
+        i = int(entry["i"])
+        name = entry["name"]
+        if i in SKIP_INDEXES:
+            skipped.append(entry)
+            continue
+        if not entry.get("ok", True):
+            sys.exit(f"索引 {i}（{name}）清单标记未成功，无法生成")
+        raw_path = RAW_DIR / str(entry.get("file") or "")
+        if not raw_path.is_file():
+            sys.exit(f"缺少原始图：{raw_path}（索引 {i} {name}）")
+        crop_band = bool(entry.get("cropBand"))
+        data, side, quality, ladder_idx = build_one(raw_path, 0, crop_band)
+        out_path = OUT_DIR / f"n{i:03d}.webp"
+        out_path.write_bytes(data)
+        built.append(
+            {
+                "i": i,
+                "name": name,
+                "art": entry.get("art", ""),
+                "id": f"n{i:03d}",
+                "bytes": len(data),
+                "side": side,
+                "quality": quality,
+                "ladder": ladder_idx,
+                "src": entry.get("src", ""),
+                "cropBand": crop_band,
+                "raw": str(raw_path),
+            }
+        )
+
+    if len(built) != EXPECTED_BUILT:
+        sys.exit(f"应生成 {EXPECTED_BUILT} 张，实际 {len(built)} 张")
+    if len({row["name"] for row in built}) != len(built):
+        sys.exit("菜名重复：DISH_NAMED_IMAGES 键必须唯一")
+    if len(skipped) != len(SKIP_INDEXES):
+        sys.exit(f"跳过条目数不符：期望 {len(SKIP_INDEXES)}，实际 {len(skipped)}")
+
+    # 总量预算：超 2.2MB 时反复把当前最大的一张再降一档
+    total = sum(row["bytes"] for row in built)
+    while total > TOTAL_BUDGET_BYTES:
+        candidates = [r for r in built if r["ladder"] + 1 < len(LADDER)]
+        if not candidates:
+            print(f"[warn] 已到压缩阶梯末档，总量仍为 {total} 字节（预算 {TOTAL_BUDGET_BYTES}）", file=sys.stderr)
+            break
+        biggest = max(candidates, key=lambda r: r["bytes"])
+        result = reencode(Path(biggest["raw"]), biggest["ladder"], bool(biggest.get("cropBand")))
+        if result is None:  # pragma: no cover
+            biggest["ladder"] = len(LADDER)
+            continue
+        data, side, quality, ladder_idx = result
+        if len(data) >= biggest["bytes"]:
+            biggest["ladder"] = len(LADDER)  # 已压无可压，退出候选
+            continue
+        total -= biggest["bytes"] - len(data)
+        biggest.update(
+            bytes=len(data), side=side, quality=quality, ladder=ladder_idx
+        )
+        (OUT_DIR / f"n{biggest['i']:03d}.webp").write_bytes(data)
+
+    built.sort(key=lambda r: r["i"])
+    write_ts(built)
+    replaced = sum(1 for e in entries if str(e.get("recrawled", "")).startswith("v8-r"))
+    update_readme(built, skipped, replaced)
+
+    total = sum(r["bytes"] for r in built)
+    max_row = max(built, key=lambda r: r["bytes"])
+    avg = total / len(built)
+    summary = {
+        "built": len(built),
+        "skipped": sorted(SKIP_INDEXES),
+        "totalBytes": total,
+        "avgBytes": round(avg, 1),
+        "maxBytes": max_row["bytes"],
+        "maxId": max_row["id"],
+        "maxName": max_row["name"],
+        "over18KB": [r["id"] for r in built if r["bytes"] > MAX_BYTES_PER_IMAGE],
+        "budgetOk": total <= TOTAL_BUDGET_BYTES,
+        "downscaled": [r["id"] for r in built if r["side"] != 288 or r["quality"] != 60],
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

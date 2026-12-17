@@ -4,9 +4,9 @@ import { getV6Shop } from './mock/seed-v6'
 
 /**
  * v7 UI 门禁（用户实测反馈修复回归）：
- * 1) 首页秒杀 4 卡配图 = 菜名映射的 gen-* 本地图（宫保→gongbao / 珍珠奶茶→milk-tea /
- *    拉面→beef-noodle / 汉堡→burger），4/4 加载成功，不再出现 misc/flash-* 旧错配图；
- *    秒杀价格仍正常（¥9.90 / ¥6.90 / ¥12.90 / ¥15.80）。
+ * 1) 首页秒杀 4 卡配图 = 菜名映射的本地图（v8：一菜一图 named/nNNN — 宫保鸡丁饭 n008 /
+ *    珍珠奶茶（中杯）别名 → n042 / 拉面套餐 n198 / 汉堡薯条双人餐 n199），4/4 加载成功，
+ *    不再出现 misc/flash-* 旧错配图；秒杀价格仍正常（¥9.90 / ¥6.90 / ¥12.90 / ¥15.80）。
  * 2) 档口评价 = 按该店现有商品生成：101 引用本店真实菜（宫保鸡丁饭/黄焖鸡米饭等）；
  *    奶茶店 121 只出现本店茶饮/咖啡，不出现宫保鸡丁/黄焖鸡/麻辣烫。
  * 全流程 console error + pageerror = 0。
@@ -34,7 +34,7 @@ async function loginStudent(page: Page): Promise<void> {
   await expect(page).not.toHaveURL(/\/login/)
 }
 
-test('首页秒杀：4 卡配图与菜名同源（gen-gongbao/milk-tea/beef-noodle/burger）· 4/4 加载 · 价格正常', async ({
+test('首页秒杀：4 卡配图与菜名同源（v8 named/n008·n042·n198·n199）· 4/4 加载 · 价格正常', async ({
   page,
 }) => {
   await setupApiMock(page)
@@ -69,19 +69,21 @@ test('首页秒杀：4 卡配图与菜名同源（gen-gongbao/milk-tea/beef-nood
     }),
   )
 
-  const expected: Array<{ name: string; art: string; price: string }> = [
-    { name: '宫保鸡丁饭', art: 'gongbao', price: '9.90' },
-    { name: '珍珠奶茶（中杯）', art: 'milk-tea', price: '6.90' },
-    { name: '拉面套餐', art: 'beef-noodle', price: '12.90' },
-    { name: '汉堡薯条双人餐', art: 'burger', price: '15.80' },
+  const expected: Array<{ name: string; id: string; price: string }> = [
+    { name: '宫保鸡丁饭', id: 'n008', price: '9.90' },
+    { name: '珍珠奶茶（中杯）', id: 'n042', price: '6.90' },
+    { name: '拉面套餐', id: 'n198', price: '12.90' },
+    { name: '汉堡薯条双人餐', id: 'n199', price: '15.80' },
   ]
   expect(rows).toHaveLength(4)
   for (let i = 0; i < expected.length; i++) {
     const row = rows[i]!
     const exp = expected[i]!
     expect(row.name, `第 ${i + 1} 张秒杀卡品名`).toBe(exp.name)
-    expect(row.src, `${exp.name} 配图应为 gen-${exp.art}`).toContain(`gen-${exp.art}`)
-    expect(row.src, `${exp.name} 不应再用旧错配素材`).not.toMatch(/misc\/flash|dish-[345]|guess-|shop-/)
+    expect(row.src, `${exp.name} 配图应为 named/${exp.id}`).toContain(`dishes/named/${exp.id}.webp`)
+    expect(row.src, `${exp.name} 不应再用旧错配素材`).not.toMatch(
+      /misc\/flash|dish-[345]|guess-|shop-|rice-[ab]/,
+    )
     expect(row.loaded, `${exp.name} 图片应加载成功`).toBe(true)
     expect(row.price, `${exp.name} 秒杀价`).toContain(exp.price)
   }
@@ -255,14 +257,14 @@ test('R2 F-03/F-07：拼单房名=真实店名（非档口 #id）；拼单记录
   expect(errors, errors.join('\n')).toEqual([])
 })
 
-test('R2 F-04/F-05/F-09/F-10/F-12：评价总数自洽 + 首图 gen-*；客服配送费/券/会员话术与真实一致', async ({
+test('R2 F-04/F-05/F-09/F-10/F-12：评价总数自洽 + 首图一菜一图本地图；客服配送费/券/会员话术与真实一致', async ({
   page,
 }) => {
   await setupApiMock(page)
   const errors = collectErrors(page)
   await loginStudent(page)
 
-  // F-04：评价总数有「仅展示最新 3 条」说明；F-09：首条评价首图 = 菜品 gen-*
+  // F-04：评价总数有「仅展示最新 3 条」说明；F-09：首条评价首图 = 本店菜品对应的本地图（v8 named/ 优先）
   await page.goto('/#/student/shop/101')
   await page.locator('.van-tab', { hasText: '评价' }).click()
   const items = page.locator('.review-panel__item')
@@ -273,7 +275,9 @@ test('R2 F-04/F-05/F-09/F-10/F-12：评价总数自洽 + 首图 gen-*；客服�
   expect(totalText).toMatch(/共 \d+ 条评价/)
   expect(totalText).toContain('仅展示最新 3 条')
   const firstImg = items.first().locator('img').first()
-  expect(await firstImg.getAttribute('src')).toContain('gen-')
+  expect(await firstImg.getAttribute('src')).toMatch(
+    /dishes\/(named\/n\d{3}|gen-[a-z-]+)\.webp$/,
+  )
 
   // F-05/F-10/F-12：智能客服
   await page.goto('/#/student/chat')

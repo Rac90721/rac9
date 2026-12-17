@@ -144,23 +144,23 @@ test('首页：金刚区 8 项 + 全部均出店 · 猜你喜欢介绍 · 底栏
   expect(errors, errors.join('\n')).toEqual([])
 })
 
-test('图物对应：搜索/档口菜品图为 gen-* 本地品类图（宫保鸡丁/珍珠奶茶/黄焖鸡）', async ({ page }) => {
+test('图物对应：搜索/档口菜品图为本地一菜一图 named/nNNN（宫保鸡丁饭 n008 / 珍珠奶茶 n042 / 黄焖鸡米饭 n012）', async ({ page }) => {
   await setupApiMock(page)
   const errors = collectErrors(page)
 
-  const expectProductArt = async (keyword: string, art: string): Promise<void> => {
+  const expectProductNamed = async (keyword: string, id: string): Promise<void> => {
     await page.goto(`/#/student/search?keyword=${encodeURIComponent(keyword)}`)
     await page.getByText(/商品 \d+/).click()
     const product = page.locator('.search-page__product').first()
     await expect(product).toBeVisible({ timeout: 10_000 })
     const src = await product.locator('img').first().getAttribute('src')
-    expect(src, `${keyword} 商品图`).toContain(`gen-${art}`)
+    expect(src, `${keyword} 商品图`).toContain(`dishes/named/${id}.webp`)
   }
-  await expectProductArt('宫保鸡丁', 'gongbao')
-  await expectProductArt('珍珠奶茶', 'milk-tea')
-  await expectProductArt('黄焖鸡', 'huangmenji')
+  await expectProductNamed('宫保鸡丁饭', 'n008')
+  await expectProductNamed('珍珠奶茶', 'n042')
+  await expectProductNamed('黄焖鸡米饭', 'n012')
 
-  // 档口菜品卡：全部 gen-*，不含旧错配图
+  // 档口菜品卡：named 实物图优先（9 个 fallback 才回落 gen-*），不含旧错配图
   await page.goto('/#/student/shop/1')
   await expect(page.locator('.dish-item').first()).toBeVisible({ timeout: 10_000 })
   await page.waitForTimeout(600)
@@ -169,12 +169,12 @@ test('图物对应：搜索/档口菜品图为 gen-* 本地品类图（宫保鸡
   )
   expect(srcs.length).toBeGreaterThanOrEqual(15)
   for (const src of srcs) {
-    expect(src).toContain('gen-')
-    expect(src).not.toMatch(/dish-[345]|guess-|shop-[123]|rice-[ab]/)
+    expect(src).toMatch(/dishes\/(named\/n\d{3}|gen-[a-z-]+)\.webp$/)
+    expect(src).not.toMatch(/dish-[345]|guess-|shop-[123]|rice-[ab]|misc\//)
   }
-  // 宫保鸡丁饭在图物对应上 = gen-gongbao
+  // 宫保鸡丁饭在图物对应上 = named/n008
   const firstDish = page.locator('.dish-item', { hasText: '宫保鸡丁饭' }).first()
-  expect(await firstDish.locator('img').first().getAttribute('src')).toContain('gen-gongbao')
+  expect(await firstDish.locator('img').first().getAttribute('src')).toContain('dishes/named/n008.webp')
 
   expect(errors, errors.join('\n')).toEqual([])
 })

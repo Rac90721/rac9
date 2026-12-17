@@ -3,7 +3,7 @@
  * 前端本地配置：后端暂无金刚区分类/Banner 接口，配置化便于后续切换为接口数据。
  * 网络图使用稳定种子图服务（picsum.photos），AppImage 加载失败自动走渐变插画兜底。
  */
-import { resolveDishArt } from '@/constants/dishImage'
+import { resolveDishLocalKey } from '@/constants/dishImage'
 import { BANNER_IMAGES, unsplashUrl } from '@/constants/unsplash'
 import { withLocalFallback } from '@/utils/image'
 import type { FlashSaleItem, GuessLikeItem, HomeBannerItem, HomeCategory } from '@/types/home'
@@ -26,15 +26,15 @@ export function categoryKeywordOf(key: string): string {
 }
 
 /**
- * v7：秒杀配图与菜名同源（根治「宫保鸡丁饭 = 白米饭」类错图）。
- * 本地 key 由菜名经 resolveDishArt 反查 → 必命中 dishes/gen-*（与菜品卡同一套映射）；
+ * v7：秒杀配图与菜名同源；v8：改一菜一图优先（本地 key = dishes/named/nNNN，miss 回落 dishes/gen-*）。
+ * 本地 key 与菜品卡同一套映射（resolveDishLocalKey，含别名 → 珍珠奶茶（中杯）= n042）；
  * unsplash 远程 URL 仅作本地素材缺失时的 fallback，正常构建下不发起外链请求。
  */
 function flashImageUrl(name: string, remoteUrl: string): string {
-  return withLocalFallback(remoteUrl, [`dishes/gen-${resolveDishArt(name)}`])
+  return withLocalFallback(remoteUrl, [resolveDishLocalKey(name)])
 }
 
-/** 限时秒杀商品（批次 3：高质量真实图，倒计时到当日 24 点；v7 配图按菜名映射 gen-*） */
+/** 限时秒杀商品（批次 3：高质量真实图，倒计时到当日 24 点；v8 配图按菜名走一菜一图 named/nNNN） */
 export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
   {
     id: 1,
