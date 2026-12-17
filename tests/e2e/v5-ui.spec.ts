@@ -146,12 +146,13 @@ test('搜索：双 Tab 结果 + 空结果兜底（热词/猜你想吃）+ 输入
     .poll(async () => page.locator('.search-page__product').count(), { timeout: 10_000 })
     .toBeGreaterThanOrEqual(1)
 
-  // K4-②：搜「炸鸡」商家 1~2 家（原为恒 3 家）
+  // K4-②：搜「炸鸡」商家 ≥6 且 ≤20 家（v6：56 家店；原为恒 1~2 家）
   await page.goto('/#/student/search?keyword=炸鸡')
+  const friedShops = page.locator('.search-page__shop')
   await expect
-    .poll(async () => page.locator('.search-page__shop').count(), { timeout: 10_000 })
-    .toBeGreaterThanOrEqual(1)
-  expect(await page.locator('.search-page__shop').count()).toBeLessThanOrEqual(2)
+    .poll(async () => friedShops.count(), { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(6)
+  expect(await friedShops.count()).toBeLessThanOrEqual(20)
 
   // K11-⑥：搜不到 → 空态插画 + ≥3 热词 chips + ≥3 猜你想吃
   await page.goto('/#/student/search?keyword=不存在的黑暗料理')

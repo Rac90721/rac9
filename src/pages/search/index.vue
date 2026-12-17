@@ -31,8 +31,8 @@
       </button>
     </div>
 
-    <!-- 初始态：搜索历史 + 热门搜索 -->
-    <template v-if="keyword.trim() === ''">
+    <!-- 初始态：搜索历史 + 热门搜索（scope=all 时展示全部店铺，不显示初始态） -->
+    <template v-if="keyword.trim() === '' && !scopeAll">
       <div v-if="history.length > 0" class="search-page__block">
         <div class="search-page__block-head">
           <span class="search-page__block-title">搜索历史</span>
@@ -120,7 +120,7 @@
                 @click="goShop(item.shopId)"
               >
                 <span class="search-empty__guess-img">
-                  <AppImage :src="item.imageUrl || undefined" :alt="item.name" />
+                  <AppImage :src="resolveDishImage(item.name)" :alt="item.name" />
                 </span>
                 <span class="search-empty__guess-name app-ellipsis">{{ item.name }}</span>
                 <Money :cents="item.priceCents" size="sm" color="price" />
@@ -133,7 +133,7 @@
             v-for="shop in shopResults"
             :key="shop.id"
             :shop="shop"
-            :image="shop.imageUrl ?? undefined"
+            :image="resolveShopCoverOf(shop.kind, shop.id, shop.imageUrl ?? null)"
             :status="shop.status"
             :packing-fee-cents="shop.packingFeeCents"
             :delivery-fee-cents="shop.deliveryFeeCents"
@@ -142,6 +142,7 @@
             :reason="shop.reason ?? null"
             :rating="shop.rating ?? null"
             :monthly-sales="shop.monthlySales ?? null"
+            :supports7-day-return="shop.supports7DayReturn ?? false"
             class="search-page__shop"
             @click="goShop(shop.id)"
           />
@@ -191,7 +192,7 @@
                 @click="goShop(item.shopId)"
               >
                 <span class="search-empty__guess-img">
-                  <AppImage :src="item.imageUrl || undefined" :alt="item.name" />
+                  <AppImage :src="resolveDishImage(item.name)" :alt="item.name" />
                 </span>
                 <span class="search-empty__guess-name app-ellipsis">{{ item.name }}</span>
                 <Money :cents="item.priceCents" size="sm" color="price" />
@@ -208,7 +209,7 @@
             @click="onPickProduct(item)"
           >
             <div class="search-page__product-img">
-              <AppImage :src="item.imageUrl ?? undefined" :alt="item.productName">
+              <AppImage :src="resolveDishImage(item.productName)" :alt="item.productName">
                 <template #fallback>
                   <svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg">
                     <rect width="80" height="80" rx="8" fill="var(--app-color-primary-soft)" />
@@ -255,6 +256,7 @@ import {
   writeSearchHistory,
 } from '@/utils/search'
 import { resolveImageUrl } from '@/utils/image'
+import { resolveDishImage, resolveShopCoverOf } from '@/constants/dishImage'
 import {
   AppImage,
   AppState,
@@ -273,6 +275,10 @@ const historyStore = useHistoryStore()
 
 // ---------- 关键词与历史 ----------
 const keyword = ref('')
+/** v6：金刚区带入的 8 类目精确过滤（kind） */
+const kindFilter = computed(() => (typeof route.query.kind === 'string' ? route.query.kind.trim() : ''))
+/** v6 R2 D-14：金刚区「全部」→ scope=all（不带 keyword，直接展示全量店铺） */
+const scopeAll = computed(() => route.query.scope === 'all')
 const history = ref<string[]>(readSearchHistory())
 const submittedWord = ref('') // 已入历史的词（防抖搜索触发时落历史）
 
@@ -294,7 +300,10 @@ async function commitSearch(word: string): Promise<void> {
   history.value = addSearchHistory(history.value, word)
   writeSearchHistory(history.value)
   historyStore.recordSearch(word) // 三期批次 A：统一历史管理镜像（原搜索页历史不动）
-  await Promise.all([shopSearchRun({ keyword: word }), runProductSearch(word)])
+  await Promise.all([
+    shopSearchRun({ keyword: word, kind: kindFilter.value || undefined }),
+    runProductSearch(word),
+  ])
 }
 
 function onClearHistory(): void {
@@ -412,7 +421,7 @@ function retrySearch(): void {
 const debouncedSearch = useDebounceFn(async (word: string) => {
   submittedWord.value = word
   await Promise.all([
-    shopSearchRun({ keyword: word }, { silent: true }),
+    shopSearchRun({ keyword: word, kind: kindFilter.value || undefined }, { silent: true }),
     runProductSearch(word),
   ])
 }, 300)
@@ -447,12 +456,16 @@ function goBack(): void {
 }
 
 // 路由复用（同页换关键词，如首页金刚区再次跳搜索）：按 query 重新搜索
+let lastKind = ''
 watch(
-  () => route.query.keyword,
-  (value) => {
+  () => [route.query.keyword, route.query.kind],
+  ([value, kind]) => {
     if (typeof value !== 'string') return
     const word = value.trim()
-    if (!word || word === submittedWord.value) return
+    const nextKind = typeof kind === 'string' ? kind.trim() : ''
+    if (!word) return
+    if (word === submittedWord.value && nextKind === lastKind) return
+    lastKind = nextKind
     keyword.value = word
     activeTab.value = 0
     void commitSearch(word)
@@ -465,6 +478,12 @@ onMounted(() => {
   if (initial) {
     keyword.value = initial
     void commitSearch(initial)
+    return
+  }
+  // v6 R2 D-14：金刚区「全部」→ 展示全部店铺（无 keyword，不带过滤）
+  if (route.query.scope === 'all') {
+    submittedWord.value = 'all'
+    void shopSearchRun({}, { silent: true })
   }
 })
 </script>
@@ -472,7 +491,7 @@ onMounted(() => {
 <style scoped lang="scss">
 .search-page {
   min-height: 100vh;
-  background: var(--app-color-bg-page);
+  background: var(--app-grad-page);
 
   &__block {
     padding: var(--app-space-4);

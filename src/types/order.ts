@@ -171,6 +171,19 @@ export interface OrderDetail {
   deliveryTask?: DeliveryTaskInfo | null
   /** 本单售后工单列表（V3 新增；无工单为空数组） */
   afterSales?: AfterSaleInfo[] | null
+  /** v6：店铺快照（退货准入判定：RETAIL + supports7DayReturn） */
+  shop?: OrderShopSnapshot
+}
+
+/** 订单详情内店铺快照（v6 可加字段） */
+export interface OrderShopSnapshot {
+  id: number
+  name: string
+  kind?: string | null
+  category?: string | null
+  lng?: number | null
+  lat?: number | null
+  supports7DayReturn?: boolean
 }
 
 /** POST /orders/{id}/cancel 响应 */

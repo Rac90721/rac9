@@ -13,6 +13,12 @@ export interface ThemeColors {
   primaryDeep: string
   /** 浅主色（标签底/选中态背景） */
   primarySoft: string
+  /** v6 柔和渐变：头部 hero（含主题主色，三主题互异） */
+  gradHero: string
+  /** v6 柔和渐变：页面底 */
+  gradPage: string
+  /** v6 柔和渐变：卡片底 */
+  gradCard: string
 }
 
 export interface ThemeDef {

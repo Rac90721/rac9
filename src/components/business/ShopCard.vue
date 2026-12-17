@@ -15,6 +15,8 @@
       </AppImage>
       <span v-if="isResting" class="shop-card__badge">休息中</span>
       <span v-else-if="!deliverable" class="shop-card__badge">{{ reason || '暂不可送' }}</span>
+      <!-- v6：便利店零售「7天无理由」标 -->
+      <span v-if="supports7DayReturn" class="shop-card__badge shop-card__badge--return">7天无理由</span>
     </div>
 
     <div class="shop-card__info">
@@ -103,6 +105,8 @@ interface Props {
   etaMinutes?: number | null
   /** v5：交付点名称（如「3 号楼」，显示在到楼时刻里） */
   deliveryPointName?: string | null
+  /** v6：便利店零售支持 7 天无理由退货（卡片标） */
+  supports7DayReturn?: boolean
   onClick?: () => void
 }
 
@@ -122,6 +126,7 @@ const props = withDefaults(defineProps<Props>(), {
   promotions: () => [],
   etaMinutes: null,
   deliveryPointName: null,
+  supports7DayReturn: false,
   onClick: undefined,
 })
 
@@ -147,7 +152,7 @@ const isResting = computed(() => props.status !== 'OPEN')
   display: flex;
   align-items: center;
   padding: var(--app-space-3) var(--app-space-4);
-  background: var(--app-color-bg-card);
+  background: var(--app-grad-card);
   border-radius: var(--app-radius-xl);
   box-shadow: var(--app-shadow-card-2);
   cursor: pointer;
@@ -201,6 +206,13 @@ const isResting = computed(() => props.status !== 'OPEN')
     background: var(--app-color-bg-page);
     border: 1px solid var(--app-color-border);
     white-space: nowrap;
+
+    &--return {
+      inset: -4px auto auto -4px;
+      color: var(--app-color-primary-deep);
+      border-color: var(--app-color-primary-soft);
+      background: var(--app-color-primary-soft);
+    }
   }
 
   &__info {

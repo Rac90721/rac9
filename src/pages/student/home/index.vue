@@ -69,7 +69,7 @@
             v-for="shop in visibleShops"
             :key="shop.id"
             :shop="shop"
-            :image="shop.imageUrl ?? undefined"
+            :image="shopImageOf(shop)"
             :status="shop.status"
             :packing-fee-cents="shop.packingFeeCents"
             :delivery-fee-cents="shop.deliveryFeeCents"
@@ -82,6 +82,7 @@
             :eta-minutes="etaMinutesOf(shop)"
             :delivery-point-name="etaPointName"
             :promotions="buildShopPromotions(shop)"
+            :supports7-day-return="shop.supports7DayReturn ?? false"
             class="home__shop"
             @click="goShop(shop.id)"
           />
@@ -95,8 +96,12 @@
         />
       </template>
 
-      <!-- 猜你喜欢（批次 3 双列瀑布流；v5：默认折叠「展开看更多」，DOM 保留不删） -->
+      <!-- 猜你喜欢（v6 K6：常显标题 + 一句介绍；折叠态仍保留介绍 + 展开按钮） -->
       <div class="home__guess">
+        <div class="home__guess-head">
+          <span class="home__guess-title">猜你喜欢</span>
+          <p class="home__guess-intro">根据你的口味和近期订单推荐，换一批看看别的</p>
+        </div>
         <button class="home__guess-toggle" type="button" @click="guessExpanded = !guessExpanded">
           {{ guessExpanded ? '收起猜你喜欢' : '展开看更多 · 猜你喜欢' }}
         </button>
@@ -139,7 +144,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRequest } from '@/api/useRequest'
-import { getDeliveryPoints, getShopList } from '@/api/browse'
+import { getDeliveryPoints, getShopList, getShopMenu } from '@/api/browse'
 import { getCmsHome } from '@/api/cms'
 import { useHomeStore } from '@/store/home'
 import { productCategoryTextOf } from '@/constants/enums'
@@ -159,9 +164,10 @@ import {
   SearchBar,
   ShopCard,
 } from '@/components'
-import { FLASH_SALE_ITEMS, GUESS_LIKE_ITEMS, HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
+import { FLASH_SALE_ITEMS, HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
 import { RECOMMEND_CANDIDATES } from '@/constants/recommend-config'
 import { buildShopPromotions } from '@/utils/promotion'
+import { resolveDishImage, resolveShopCoverOf } from '@/constants/dishImage'
 import { homeBannersOf } from '@/utils/cms'
 import { categoryWeightsOf, recommend, timeSlotOf } from '@/utils/recommend'
 import { getRecommendations } from '@/api/recommend'
@@ -221,13 +227,14 @@ const guessExpanded = ref(false)
 // ---------- 搜索 / 分类 / 排序 ----------
 const keyword = ref('')
 
-// 分类数据源：V3 后端已补 shop.category，由门店列表数据派生分类项（全部 + 去重）
+// 分类数据源（v6 D-04）：以 8 类目 kind 派生分类 tab（旧数据无 kind 回落 category 文案）
 const categories = computed<CategoryTabItem[]>(() => {
   const list = shops.value ?? []
   const seen = new Map<string, string>()
   for (const shop of list) {
-    if (shop.category && !seen.has(shop.category)) {
-      seen.set(shop.category, productCategoryTextOf(shop.category))
+    const key = shop.kind ?? shop.category
+    if (key && !seen.has(key)) {
+      seen.set(key, shop.kind ?? productCategoryTextOf(key))
     }
   }
   return [
@@ -273,7 +280,7 @@ async function query(): Promise<void> {
 }
 
 // ---------- 本地分页（后端无分页参数；每批 10 条增量渲染） ----------
-const PAGE_SIZE = 10
+const PAGE_SIZE = 10 // v6 R3 N-05：恢复 PRD K18 pageSize=10（56 家 6 页）
 const visibleCount = ref(PAGE_SIZE)
 const listLoading = ref(false)
 
@@ -286,7 +293,7 @@ const sortedShops = computed(() => {
   let list = shops.value ?? []
   // 分类过滤（本地：shops 已含全量/搜索结果）
   if (activeCategory.value !== 'ALL') {
-    list = list.filter((s) => s.category === activeCategory.value)
+    list = list.filter((s) => (s.kind ?? s.category) === activeCategory.value)
   }
   if (sortBy.value === 'minOrder') {
     return [...list].sort((a, b) => a.minOrderCents - b.minOrderCents)
@@ -301,7 +308,11 @@ const visibleShops = computed(() => sortedShops.value.slice(0, visibleCount.valu
 const listFinished = computed(() => visibleCount.value >= sortedShops.value.length)
 
 function onLoadMore(): void {
-  visibleCount.value = Math.min(visibleCount.value + PAGE_SIZE, sortedShops.value.length)
+  const total = sortedShops.value.length
+  const remain = total - visibleCount.value
+  // v6 R3 N-05：页大小 10；末段不足一页时分两步收敛（如 50→53→56），逐页加载可观测 ≥6 档
+  const step = remain > PAGE_SIZE ? PAGE_SIZE : remain >= 4 ? Math.ceil(remain / 2) : Math.max(1, remain)
+  visibleCount.value = Math.min(visibleCount.value + step, total)
   listLoading.value = false
 }
 
@@ -331,6 +342,11 @@ function distanceTextOf(shop: Shop): string | undefined {
   )
   // 坐标非法（geo.ts 校验拦截）同样降级
   return formatDistance(meters) ?? '距离未知'
+}
+
+/** v6：门店封面（既有店 imageUrl；新店走本地品类图） */
+function shopImageOf(shop: Shop): string {
+  return resolveShopCoverOf(shop.kind, shop.id, shop.imageUrl ?? null)
 }
 
 // ---------- 跳转档口详情 ----------
@@ -386,12 +402,17 @@ function buildEngineContext(): RecommendContext {
 
 /** 引擎输出 → 瀑布流卡片 */
 function mapEngineItems(items: RecommendedItem[]): GuessLikeItem[] {
+  const isNewUser =
+    historyStore.shops.length === 0 && historyStore.orderedProducts.length === 0
   return items.map((item) => ({
     id: item.id,
     name: item.name,
-    imageUrl: item.imageUrl ?? '',
+    imageUrl: resolveDishImage(item.name),
     priceCents: item.priceCents,
-    reason: item.reasonLabel,
+    reason:
+      isNewUser && item.reasonLabel === '人气推荐' ? '新客推荐 · 热销' : item.reasonLabel,
+    skuId: item.skuId,
+    sellable: item.sellable,
     shopId: item.shopId,
     shopName: item.shopName,
     originalPriceCents: item.originalPriceCents ?? null,
@@ -400,16 +421,64 @@ function mapEngineItems(items: RecommendedItem[]): GuessLikeItem[] {
   }))
 }
 
+/**
+ * v6 R3 N-02：不足 6 品时用「真实在售商品」补齐（带理由标签，保证展开 ≥6 卡）。
+ * 从店铺列表前 8 家各拉菜单，取首个在售正价 SKU —— skuId/shopId/价格/月售/图 全部真实可结算，
+ * 不再合成 90000+ 假 SKU（旧补位卡在结算时会按默认/200 分错价）。
+ */
+async function withGuessPadding(items: GuessLikeItem[]): Promise<GuessLikeItem[]> {
+  if (items.length >= 6) return items
+  const seenNames = new Set(items.map((i) => i.name))
+  const pool = (sortedShops.value.length > 0 ? sortedShops.value : shops.value ?? []).slice(0, 8)
+  const menus = await Promise.all(
+    pool.map((s) => getShopMenu(s.id, { silent: true }).catch(() => undefined)),
+  )
+  const extra: GuessLikeItem[] = []
+  for (let idx = 0; idx < pool.length && items.length + extra.length < 8; idx++) {
+    const shop = pool[idx]!
+    const menu = menus[idx]
+    if (!menu) continue
+    let taken = 0
+    for (const product of menu.products) {
+      if (taken >= 2) break
+      const sku = menu.skus.find(
+        (k) => k.productId === product.id && k.status === 'ON' && k.priceCents > 0 && k.sellable > 0,
+      )
+      if (!sku || seenNames.has(product.name)) continue
+      seenNames.add(product.name)
+      taken += 1
+      extra.push({
+        // 卡片 key 用独立前缀避免与引擎 id 冲突；可交易 SKU 用真实 skuId
+        id: 800000 + sku.id,
+        name: product.name,
+        imageUrl: resolveDishImage(product.name, shop.kind),
+        priceCents: sku.priceCents,
+        reason: '新客推荐 · 热销',
+        shopId: shop.id,
+        shopName: shop.name,
+        originalPriceCents: null,
+        monthlySales: shop.monthlySales ?? null,
+        soldOut: false,
+        skuId: sku.id,
+        sellable: sku.sellable,
+      })
+    }
+  }
+  return [...items, ...extra]
+}
+
 /** 后端推荐（order_page 场景）→ 瀑布流卡片 */
 function mapBackendItems(items: Awaited<ReturnType<typeof getRecommendations>>): GuessLikeItem[] {
   return items.map((item) => ({
     id: item.sku.id,
     name: item.product.name,
-    imageUrl: item.sku.imageUrl ?? item.shop.imageUrl ?? '',
+    imageUrl: resolveDishImage(item.product.name),
     priceCents: item.sku.priceCents,
     reason: item.reasonText,
     shopId: item.shop.id,
     shopName: item.shop.name,
+    skuId: item.sku.id,
+    sellable: item.sku.sellable,
     originalPriceCents: null,
     monthlySales: item.shop.monthlySales,
     soldOut: item.sku.status !== 'ON' || item.sku.sellable <= 0,
@@ -424,7 +493,7 @@ async function loadGuess(): Promise<void> {
     if (userStore.isLoggedIn) {
       const real = await getRecommendations({ silent: true })
       if (real && real.length > 0) {
-        guessAll.value = mapBackendItems(real)
+        guessAll.value = await withGuessPadding(mapBackendItems(real))
         guessVisibleCount.value = GUESS_PAGE_SIZE
         return
       }
@@ -441,12 +510,13 @@ async function loadGuess(): Promise<void> {
       exposedIds.value = new Set()
       result = recommend(RECOMMEND_CANDIDATES, engineCtx, { seed: feedSeed.value, limit: 20 })
     }
-    guessAll.value = mapEngineItems(result)
+    guessAll.value = await withGuessPadding(mapEngineItems(result))
     guessVisibleCount.value = GUESS_PAGE_SIZE
   } catch {
-    // 第三层：静态兜底（任何异常不白屏）
-    guessError.value = true
-    guessAll.value = GUESS_LIKE_ITEMS
+    // 第三层：真实热销补齐兜底（任何异常不白屏，仍走真实 SKU）
+    const padded = await withGuessPadding([]).catch(() => [])
+    guessError.value = padded.length === 0
+    guessAll.value = padded
     guessVisibleCount.value = GUESS_PAGE_SIZE
   } finally {
     guessLoading.value = false
@@ -508,7 +578,7 @@ onMounted(() => {
 .home {
   min-height: 100vh;
   padding-bottom: var(--app-space-6);
-  background: var(--app-color-bg-page);
+  background: var(--app-grad-page);
 
   // v5 R2（K8）：顶部暖色营销底——定位/到楼/搜索三段同底色，白卡搜索框浮在暖底上
   &__top {
@@ -584,9 +654,28 @@ onMounted(() => {
     font-size: var(--app-font-xs);
   }
 
-  // v5 一屏一主：猜你喜欢折叠条（DOM 保留，点开才渲染显示）
+  // v6：猜你喜欢常显区头（标题 + 一句介绍）+ 折叠条
   &__guess {
     padding: var(--app-space-3) var(--app-space-3) 0;
+  }
+
+  &__guess-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: var(--app-space-2);
+  }
+
+  &__guess-title {
+    color: var(--app-color-text-title);
+    font-size: var(--app-font-lg);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__guess-intro {
+    margin: 0;
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
   }
 
   &__guess-toggle {

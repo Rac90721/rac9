@@ -88,9 +88,14 @@ function catImageOf(category: HomeCategory): string {
 }
 
 function onClick(category: HomeCategory): void {
-  // 批次 2-1：搜索页已上线，金刚区跳搜索页并携带默认关键词
+  // v6（K2）：金刚区 8 项逐个可点 → 搜索页带 keyword + kind；
+  // 「全部」不带 keyword（D-14）：scope=all 让搜索页直接展示全部店铺（56 家）
+  if (category.key === 'all') {
+    void router.push({ path: '/student/search', query: { scope: 'all' } })
+    return
+  }
   const keyword = category.keyword || category.text
-  void router.push({ path: '/student/search', query: { keyword } })
+  void router.push({ path: '/student/search', query: { keyword, kind: category.text } })
 }
 </script>
 
@@ -100,7 +105,7 @@ function onClick(category: HomeCategory): void {
   grid-template-columns: repeat(4, 1fr);
   gap: var(--app-space-3) var(--app-space-2);
   padding: var(--app-space-4);
-  background: var(--app-color-bg-card);
+  background: var(--app-grad-card);
   border-radius: var(--app-radius-xl);
 
   &__item {

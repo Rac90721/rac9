@@ -26,19 +26,36 @@
         </div>
       </div>
 
-      <!-- 评价标签云 -->
+      <!-- 评价标签云（v6 K9：button 可点筛选，再点取消，「全部」复位） -->
       <div v-if="result.summary.tags.length > 0" class="review-panel__tags">
-        <span
+        <button
+          class="review-panel__tag"
+          :class="{ 'review-panel__tag--active': activeTag === '' }"
+          type="button"
+          @click="onTagClick('')"
+        >
+          全部 {{ reviews.length }}
+        </button>
+        <button
           v-for="tag in result.summary.tags"
           :key="tag.text"
           class="review-panel__tag"
+          :class="{ 'review-panel__tag--active': activeTag === tag.text }"
+          type="button"
+          @click="onTagClick(tag.text)"
         >
           {{ tag.text }} {{ tag.count }}
-        </span>
+        </button>
+      </div>
+
+      <!-- 筛选空态（该标签暂无命中） -->
+      <div v-if="filteredReviews.length === 0" class="review-panel__empty">
+        <span class="review-panel__empty-text">该标签暂无评价</span>
+        <button class="review-panel__empty-btn" type="button" @click="onTagClick('')">看全部</button>
       </div>
 
       <!-- 评价列表 -->
-      <div v-for="review in reviews" :key="review.id" class="review-panel__item">
+      <div v-for="review in filteredReviews" :key="review.id" class="review-panel__item">
         <div class="review-panel__head">
           <div class="review-panel__avatar">{{ review.userName.slice(0, 1) }}</div>
           <div class="review-panel__user">
@@ -97,7 +114,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { showImagePreview } from 'vant'
 import { useRequest } from '@/api/useRequest'
 import { getShopReviews } from '@/api/review'
@@ -120,6 +137,21 @@ const { data: result, loading, error, run } = useRequest(getShopReviews, { manua
 const reviews = ref<ShopReview[]>([])
 const nextCursor = ref<string | null>(null)
 const loadingMore = ref(false)
+
+// ---------- v6 K9：标签筛选（点选命中 tags 或正文包含；再点取消；「全部」复位） ----------
+const activeTag = ref('')
+
+function onTagClick(tag: string): void {
+  activeTag.value = activeTag.value === tag ? '' : tag
+}
+
+const filteredReviews = computed<ShopReview[]>(() => {
+  const tag = activeTag.value
+  if (!tag) return reviews.value
+  return reviews.value.filter(
+    (r) => (r.tags ?? []).includes(tag) || r.content.includes(tag),
+  )
+})
 
 async function loadFirst(): Promise<void> {
   const data = await run(props.shopId, { limit: 20 }, { silent: true })
@@ -219,10 +251,42 @@ function toggleLike(review: ShopReview): void {
 
   &__tag {
     padding: 4px 12px;
+    border: 1px solid transparent;
     border-radius: var(--app-radius-xl);
     color: var(--app-color-text-2);
     font-size: var(--app-font-xs);
     background: var(--app-color-bg-page);
+    cursor: pointer;
+
+    &--active {
+      color: var(--app-color-primary-deep);
+      border-color: var(--app-color-primary);
+      background: var(--app-color-primary-soft);
+      font-weight: var(--app-font-weight-bold);
+    }
+  }
+
+  &__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding: var(--app-space-6) 0;
+  }
+
+  &__empty-text {
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-sm);
+  }
+
+  &__empty-btn {
+    padding: 4px 16px;
+    border: 1px solid var(--app-color-primary);
+    border-radius: var(--app-radius-xl);
+    color: var(--app-color-primary);
+    font-size: var(--app-font-xs);
+    background: transparent;
+    cursor: pointer;
   }
 
   &__item {

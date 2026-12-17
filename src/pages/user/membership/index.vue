@@ -41,7 +41,7 @@
         :disabled="membership.purchasing"
         @click="onPurchase"
       >
-        立即开通 · ¥9.9/月
+        立即开通 · ¥30/月
       </van-button>
       <van-button v-else plain round block disabled>会员生效中，结算自动免配送费</van-button>
     </div>
@@ -51,7 +51,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { showToast } from 'vant'
+import { showConfirmDialog, showToast } from 'vant'
 import { useMembershipStore } from '@/store/membership'
 import { MEMBERSHIP_PLAN } from '@/types/membership'
 import Money from '@/components/common/Money.vue'
@@ -60,14 +60,24 @@ const router = useRouter()
 const membership = useMembershipStore()
 
 const PLAN = MEMBERSHIP_PLAN
-const RIGHTS = ['全场免配送费', '专属客服', '会员红包']
+const RIGHTS = ['全场免配送费', '专属客服', '每月 6 张无门槛券']
 const RIGHTS_DETAIL = [
-  { title: '全场免配送费', desc: '会员有效期内所有订单配送费 ¥0（演示级，真实抵扣待后端会员接口）' },
+  { title: '全场免配送费', desc: '会员价 ¥30/月：有效期内所有订单配送费 ¥0（演示级，真实抵扣待后端会员接口）' },
   { title: '专属客服', desc: '售后问题优先处理通道' },
-  { title: '会员红包', desc: '每月 1 张无门槛优惠券（敬请期待）' },
+  { title: '每月 6 张无门槛券', desc: '会员每月可领 6 张无门槛券 + 全场 9 折（演示级）' },
 ]
 
 async function onPurchase(): Promise<void> {
+  // v6 R2 D-08：开通确认弹层（¥30/月 三处一致：主价 / 按钮 / 确认弹层）
+  try {
+    await showConfirmDialog({
+      title: '开通会员',
+      message: `¥30/月 立即开通？开通后享全场免配送费 + 每月 6 张无门槛券`,
+      confirmButtonColor: 'var(--app-color-primary)',
+    })
+  } catch {
+    return
+  }
   const ok = await membership.purchase(PLAN.id)
   if (ok) {
     showToast('开通成功')

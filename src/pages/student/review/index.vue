@@ -70,7 +70,7 @@ const badgeStore = useBadgeStore()
 const orderId = computed(() => Number(route.params.orderId))
 
 const { data: detail } = useRequest(getOrderDetail, {
-  defaultParams: [orderId.value],
+  defaultParams: () => [orderId.value],
   refreshDeps: [orderId],
 })
 

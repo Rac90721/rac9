@@ -109,6 +109,19 @@
       </button>
     </div>
 
+    <!-- v6 智能客服：快捷问 chips（来自 cs-bot reply.quickReplies） -->
+    <div v-if="quickReplies.length > 0" class="chat-page__chips">
+      <button
+        v-for="q in quickReplies"
+        :key="q"
+        class="cs-quick-reply"
+        type="button"
+        @click="onQuickReply(q)"
+      >
+        {{ q }}
+      </button>
+    </div>
+
     <!-- 底部输入区 -->
     <div class="chat-page__input-bar">
       <button class="chat-page__plus" type="button" @click="quickPanelShow = !quickPanelShow">
@@ -139,17 +152,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useRequest } from '@/api/useRequest'
-import { getOrderDetail } from '@/api/order'
+import { getOrderDetail, getOrderList } from '@/api/order'
+import { getCoupons } from '@/api/coupon'
+import { getAddressList } from '@/api/address'
+import { getShopList, getShopMenu } from '@/api/browse'
 import { useChatStore } from '@/store/chat'
 import { useUserStore } from '@/store/user'
 import { usePhraseStore } from '@/store/phrase'
-import UserAvatar from '@/components/common/UserAvatar.vue'
 import { useShopStore } from '@/store/shop'
+import { useTicketStore } from '@/store/ticket'
+import { useCartStore } from '@/store/cart'
+import { useMembershipStore } from '@/store/membership'
+import { useHistoryStore } from '@/store/history'
+import { usePreferenceStore } from '@/store/preference'
+import { useLevelStore } from '@/store/level'
+import UserAvatar from '@/components/common/UserAvatar.vue'
 import { formatTime } from '@/utils/format'
 import { QUICK_PHRASES, TIME_DIVIDER_GAP_MS } from '@/utils/chat'
+import { replyTo, type CsContext, type CsOrderBrief, type CsReply, type CsSession } from '@/utils/cs-bot'
+import { MEMBERSHIP_PLAN } from '@/types/membership'
 import Money from '@/components/common/Money.vue'
 import OrderStatusTag from '@/components/common/OrderStatusTag.vue'
+import type { OrderDetail } from '@/types/order'
 
 const route = useRoute()
 const router = useRouter()
@@ -157,27 +181,313 @@ const chat = useChatStore()
 const userStore = useUserStore()
 const phraseStore = usePhraseStore()
 const shopStore = useShopStore()
+const ticketStore = useTicketStore()
+const cart = useCartStore()
+const membership = useMembershipStore()
+const historyStore = useHistoryStore()
+const preferenceStore = usePreferenceStore()
+const levelStore = useLevelStore()
 
-const orderId = computed(() => Number(route.params.orderId))
+/** 订单 id（v6：chat/:orderId? 可缺省，缺省 = 通用客服） */
+const orderId = computed(() => Number(route.params.orderId ?? 0) || 0)
 
-// 订单信息（订单卡片数据源 + 店名）
-const { data: detail } = useRequest(getOrderDetail, {
-  defaultParams: [orderId.value],
-  refreshDeps: [orderId],
-})
+// 当前订单详情（订单卡片数据源 + 店名）
+const detail = ref<OrderDetail | null>(null)
+async function loadDetail(): Promise<void> {
+  if (orderId.value <= 0) return
+  try {
+    detail.value = await getOrderDetail(orderId.value, { silent: true })
+  } catch {
+    detail.value = null
+  }
+}
 
 const shopName = computed(
-  () => (detail.value ? shopStore.nameOf(detail.value.order.shopId) ?? `档口 #${detail.value.order.shopId}` : '商家客服'),
+  () =>
+    detail.value?.shop?.name ??
+    (detail.value ? shopStore.nameOf(detail.value.order.shopId) : undefined) ??
+    '校园外卖客服',
 )
 
+// ---------- v6：构建客服上下文（数据全部来自真实 store / 接口） ----------
+const ctx = ref<CsContext | null>(null)
+
+function deliveredAtOf(d: OrderDetail): number | null {
+  const event = d.timeline?.find((e) => e.action === 'DELIVERED')
+  if (!event) return null
+  const ms = new Date(event.createdAt).getTime()
+  return Number.isFinite(ms) ? ms : null
+}
+
+interface ShopInfo {
+  id: number
+  name: string
+  kind?: string
+  etaMinutes?: number
+  fees: { minOrderCents: number; packingFeeCents: number; deliveryFeeCents: number }
+}
+
+const LEGACY_CATEGORY_KIND: Record<string, string> = {
+  food: '快餐',
+  rice: '快餐',
+  noodle: '面食',
+  milkTea: '奶茶',
+  fried: '炸鸡',
+  fruit: '水果',
+  snack: '零食',
+  drink: '饮品',
+  water: '饮品',
+}
+
+function kindTextOf(raw: string): string {
+  if (!raw) return ''
+  if (LEGACY_CATEGORY_KIND[raw]) return LEGACY_CATEGORY_KIND[raw]!
+  return raw
+}
+
+function briefOf(d: OrderDetail, info?: ShopInfo): CsOrderBrief {
+  return {
+    id: d.order.id,
+    orderNo: d.order.orderNo,
+    status: d.order.status,
+    totalCents: d.order.totalCents,
+    shopName: info?.name ?? d.shop?.name ?? shopStore.nameOf(d.order.shopId) ?? `档口 #${d.order.shopId}`,
+    // v6 R2 D-10：ETA 用店铺真实字段（同源 /shops.etaMinutes），不写死
+    ...(info?.etaMinutes ? { etaMinutes: info.etaMinutes } : {}),
+    deliveredAt: deliveredAtOf(d),
+    shop: d.shop ?? null,
+    address: d.order.deliveryPointName,
+    ...(info ? { shopFees: info.fees } : {}),
+  }
+}
+
+async function buildContext(): Promise<CsContext> {
+  void shopStore.ensureLoaded()
+  const [orderList, couponResult, addresses, shopsRaw] = await Promise.all([
+    getOrderList({ limit: 10 }, { silent: true }).catch(() => ({ items: [], nextCursor: null })),
+    getCoupons({ silent: true }).catch(() => ({ coupons: [] })),
+    getAddressList({ silent: true }).catch(() => []),
+    getShopList(undefined, { silent: true }).catch(() => []),
+  ])
+  const shopTop = (shopsRaw ?? []).slice(0, 12)
+  const shopMap = new Map<number, ShopInfo>()
+  for (const sh of shopsRaw ?? []) {
+    shopMap.set(sh.id, {
+      id: sh.id,
+      name: sh.name,
+      kind: sh.kind ?? undefined,
+      etaMinutes: sh.etaMinutes ?? undefined,
+      fees: {
+        minOrderCents: sh.minOrderCents,
+        packingFeeCents: sh.packingFeeCents,
+        deliveryFeeCents: sh.deliveryFeeCents,
+      },
+    })
+  }
+  const ids = (orderList.items ?? []).slice(0, 4).map((it) => it.id)
+  const details = (
+    await Promise.all(ids.map((id) => getOrderDetail(id, { silent: true }).catch(() => null)))
+  ).filter((d): d is OrderDetail => d !== null)
+  const orders = details.map((d) => briefOf(d, shopMap.get(d.order.shopId)))
+
+  // 推荐用店铺：拉取前 12 家菜单取「真实首个在售菜品」名称与价格（D-05：不用起送价冒充商品价）
+  const menus = await Promise.all(
+    shopTop.map((s) => getShopMenu(s.id, { silent: true }).catch(() => undefined)),
+  )
+  const shopBriefs = shopTop.map((s, idx) => {
+    const info = shopMap.get(s.id)!
+    const menu = menus[idx]
+    let dishName: string | undefined
+    let priceCents = 0
+    if (menu) {
+      for (const p of menu.products) {
+        const sku = menu.skus.find((k) => k.productId === p.id && k.priceCents > 0)
+        if (sku) {
+          dishName = p.name
+          priceCents = sku.priceCents
+          break
+        }
+      }
+    }
+    return {
+      id: s.id,
+      name: s.name,
+      kind: s.kind ?? undefined,
+      priceCents: priceCents || 1200,
+      dishName,
+      monthlySales: s.monthlySales ?? undefined,
+      etaMinutes: info.etaMinutes,
+      fees: info.fees,
+    }
+  })
+
+  const firstCartLine = cart.lines[0]
+  const cartShop = firstCartLine ? shopMap.get(firstCartLine.shopId) : undefined
+  const cartBrief = firstCartLine
+    ? {
+        shopName:
+          cartShop?.name ??
+          orders.find((o) => o.id === firstCartLine.shopId)?.shopName ??
+          shopStore.nameOf(firstCartLine.shopId) ??
+          `档口 #${firstCartLine.shopId}`,
+        minOrderCents: cartShop?.fees.minOrderCents ?? 0,
+        deliveryFeeCents: cartShop?.fees.deliveryFeeCents ?? 0,
+        packingFeeCents: cartShop?.fees.packingFeeCents ?? 0,
+        totalCents: cart.totalCents,
+      }
+    : null
+  const coupons = (couponResult.coupons ?? [])
+    .filter((c) => c.status === 'AVAILABLE')
+    .map((c) => ({
+      name: c.name,
+      amountCents: c.amountCents,
+      minOrderCents: c.minOrderCents,
+      expireDate: c.expireDate,
+    }))
+  // D-05：内部枚举 FOOD/RETAIL → 中文 8 类目（不把 FOOD 说给用户）
+  const historyKinds = historyStore.shops
+    .map((v) => {
+      const info = shopMap.get(v.shopId)
+      return info?.kind ?? kindTextOf(v.category ?? '')
+    })
+    .filter((k) => k !== '')
+  const preferences = (preferenceStore.preferences.favoriteCategories ?? [])
+    .map((k) => kindTextOf(k))
+    .filter((k) => k !== '')
+  return {
+    nowMs: Date.now(),
+    orders,
+    coupons,
+    cart: cartBrief,
+    addresses: (addresses ?? []).map((a) => ({
+      id: a.id,
+      contactName: a.contactName,
+      detail: `${a.detail}`,
+    })),
+    membership: {
+      active: membership.isActive,
+      priceCents: MEMBERSHIP_PLAN.priceCents,
+    },
+    // D-11：用真实拉到的订单数（非虚构 +2）
+    orderCountLastMonth: (orderList.items ?? []).length,
+    preferences,
+    historyKinds,
+    shops: shopBriefs,
+    rider: detail.value?.deliveryTask?.rider?.name
+      ? { name: detail.value.deliveryTask.rider.name }
+      : null,
+    urgeCooldownMs: 5 * 60_000,
+    ticketSeq: ticketSeqNow(),
+  }
+}
+
+/** D-09：下一次工单序号（与 ticketStore.createTicket 的当日序号一致） */
+function ticketSeqNow(): number {
+  const now = new Date()
+  const sameDay = ticketStore.tickets.filter((t) => {
+    const at = new Date(t.createdAt)
+    return (
+      at.getFullYear() === now.getFullYear() &&
+      at.getMonth() === now.getMonth() &&
+      at.getDate() === now.getDate()
+    )
+  })
+  return sameDay.length + 1
+}
+
 // ---------- 会话管理 ----------
-onMounted(() => {
+let session: CsSession = {}
+const quickReplies = ref<string[]>([])
+/** D-04：动作型芯片 label → 路由（点击直接跳转） */
+const quickNav = ref<Record<string, string>>({})
+
+onMounted(async () => {
   void shopStore.ensureLoaded()
   chat.openSession(orderId.value)
+  await loadDetail()
+  ctx.value = await buildContext()
+  membership.load()
+  levelStore.load()
+  if (chat.messages.length === 0) {
+    const first = replyTo('你好', freshCtx(), session)
+    session = first.session
+    quickReplies.value = first.reply.quickReplies ?? []
+    quickNav.value = first.reply.nav ?? {}
+    chat.pushBotText(first.reply.text)
+  } else {
+    quickReplies.value = ['我的订单到哪了', '怎么退款', '催单', '转人工']
+  }
 })
 onBeforeUnmount(() => {
   chat.closeSession()
 })
+
+function freshCtx(): CsContext {
+  const base = ctx.value
+  if (base) {
+    return {
+      ...base,
+      nowMs: Date.now(),
+      membership: { active: membership.isActive, priceCents: MEMBERSHIP_PLAN.priceCents },
+      ticketSeq: ticketSeqNow(),
+    }
+  }
+  return {
+    nowMs: Date.now(),
+    orders: [],
+    coupons: [],
+    cart: null,
+    addresses: [],
+    membership: { active: membership.isActive, priceCents: MEMBERSHIP_PLAN.priceCents },
+    orderCountLastMonth: 0,
+    preferences: [],
+    historyKinds: [],
+    shops: [],
+    rider: null,
+    urgeCooldownMs: 5 * 60_000,
+    ticketSeq: ticketSeqNow(),
+  }
+}
+
+/** effects 执行（页面层副作用：建工单 / 催办） */
+function runEffects(reply: CsReply): void {
+  const effects = reply.effects ?? []
+  for (const effect of effects) {
+    if (effect.type === 'CREATE_TICKET' || effect.type === 'CREATE_REFUND_TICKET') {
+      ticketStore.createTicket({
+        orderId: effect.orderId ?? orderId.value,
+        type: effect.type === 'CREATE_REFUND_TICKET' ? '退款申请' : '客服咨询',
+        reason: effect.reason ?? '智能客服转人工',
+      })
+    } else if (effect.type === 'CREATE_URGE') {
+      const targetOrderId = effect.orderId ?? orderId.value
+      const existing = ticketStore.listOf(targetOrderId)[0]
+      if (existing) {
+        ticketStore.urge(existing.id)
+      } else {
+        ticketStore.createTicket({
+          orderId: targetOrderId,
+          type: '催单',
+          reason: effect.reason ?? '用户催单',
+        })
+      }
+    }
+  }
+}
+
+/** 机器人回复（typing 3 点 → cs-bot reducer → 落消息 + 执行 effects） */
+function handleBot(input: string): void {
+  chat.setTyping(true)
+  setTimeout(() => {
+    const result = replyTo(input, freshCtx(), session)
+    session = result.session
+    chat.setTyping(false)
+    chat.pushBotText(result.reply.text)
+    quickReplies.value = result.reply.quickReplies ?? []
+    quickNav.value = result.reply.nav ?? {}
+    runEffects(result.reply)
+  }, 420)
+}
 
 // ---------- 消息渲染（含时间分割线） ----------
 interface DisplayItem {
@@ -221,33 +531,50 @@ const draft = ref('')
 const inputEl = ref<HTMLInputElement | null>(null)
 const quickPanelShow = ref(false)
 
+function send(text: string): void {
+  const trimmed = text.trim()
+  if (!trimmed) return
+  chat.pushUserText(trimmed)
+  handleBot(trimmed)
+}
+
 function onSend(): void {
   const text = draft.value
   if (!text.trim()) return
-  chat.sendText(text)
-  draft.value = '' // 发送后自动清空
+  send(text)
+  draft.value = ''
   quickPanelShow.value = false
-  void nextTick(() => inputEl.value?.focus()) // 保持聚焦
+  void nextTick(() => inputEl.value?.focus())
 }
 
 function onQuickPhrase(text: string): void {
-  draft.value = text
-  onSend()
+  quickPanelShow.value = false
+  send(text)
+}
+
+function onQuickReply(text: string): void {
+  // D-04：动作型芯片直接跳转（退货申请 / 会员 / 工单 / 店铺 / 售后 / 神券）
+  const path = quickNav.value[text]
+  if (path) {
+    void router.push(path)
+    return
+  }
+  send(text)
 }
 
 function onSendOrderCard(): void {
   if (!detail.value) return
-  chat.sendOrderCard({
+  chat.pushUserOrderCard({
     orderId: detail.value.order.id,
     orderNo: detail.value.order.orderNo,
     totalCents: detail.value.order.totalCents,
     status: detail.value.order.status,
   })
   quickPanelShow.value = false
+  handleBot('我的订单到哪了')
 }
 
 // ---------- 键盘遮挡（visualViewport 方案） ----------
-// 键盘弹出时视觉视口高度收缩 → 容器高度跟随 → 输入区始终贴在键盘上方
 const viewportHeight = ref(window.innerHeight)
 function syncViewportHeight(): void {
   viewportHeight.value = window.visualViewport
@@ -267,12 +594,17 @@ onBeforeUnmount(() => {
 
 // ---------- 导航 ----------
 function goOrderDetail(): void {
-  void router.push(`/student/order-detail/${orderId.value}`)
+  if (orderId.value > 0) void router.push(`/student/order-detail/${orderId.value}`)
+  else void router.push('/student/orders')
 }
 
 /** v5 N3：进当前订单的工单时间轴（无工单时页面按订单当场新建） */
 function goTicket(): void {
-  void router.push({ path: '/student/support-ticket', query: { orderId: String(orderId.value) } })
+  if (orderId.value > 0) {
+    void router.push({ path: '/student/support-ticket', query: { orderId: String(orderId.value) } })
+  } else {
+    void router.push('/student/support-ticket')
+  }
 }
 function goBack(): void {
   void router.back()
@@ -465,6 +797,15 @@ function goBack(): void {
     }
   }
 
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-space-2);
+    padding: var(--app-space-2) var(--app-space-3);
+    background: var(--app-color-bg-card);
+    border-top: 1px solid var(--app-color-border);
+  }
+
   &__quick {
     display: flex;
     flex-wrap: wrap;
@@ -551,6 +892,20 @@ function goBack(): void {
 
   30% {
     transform: translateY(-5px);
+  }
+}
+
+.cs-quick-reply {
+  padding: 5px 12px;
+  border: 1px solid var(--app-color-primary-soft);
+  border-radius: var(--app-radius-pill);
+  color: var(--app-color-primary-deep);
+  font-size: var(--app-font-xs);
+  background: var(--app-color-primary-soft);
+  cursor: pointer;
+
+  &:active {
+    opacity: 0.8;
   }
 }
 </style>

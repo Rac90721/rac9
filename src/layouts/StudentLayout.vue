@@ -28,7 +28,7 @@ onMounted(() => {
 })
 
 /** TabBar 仅在四个主页显示 */
-const TAB_PATHS = ['/student/home', '/student/coupons-center', '/student/orders', '/student/user']
+const TAB_PATHS = ['/student/home', '/student/group', '/student/coupons-center', '/student/orders', '/student/user']
 const showTabBar = computed(() => TAB_PATHS.includes(route.path))
 
 /** keep-alive 白名单：仅四大主页缓存（组件 name 匹配） */

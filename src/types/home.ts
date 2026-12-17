@@ -51,6 +51,10 @@ export interface GuessLikeItem {
   /** 推荐理由（如「98% 的人回购」） */
   reason: string
   shopId: number
+  /** v6 R2 D-01：可直接加购的 SKU（引擎/后端推荐给出；静态补齐缺省回落 id） */
+  skuId?: number
+  /** 可售量（加购上限） */
+  sellable?: number
   /** 来源店铺名（批次 B：引擎输出带店名） */
   shopName?: string
   /** 划线原价（批次 B：有优惠时展示） */

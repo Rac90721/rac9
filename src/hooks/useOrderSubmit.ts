@@ -47,6 +47,8 @@ export function useOrderSubmit(options: UseOrderSubmitOptions = {}) {
 
   /** 手动报价（切换交付点/点击「重新计价」）；成功刷新 quoteAt */
   async function doQuote(params: QuoteRequest): Promise<QuoteResult | undefined> {
+    // v6 R3 N-01：params 必填（TS 约束 + 运行时兜底），禁止无 items 的报价掩盖错价
+    if (!params || !Array.isArray(params.items) || params.items.length === 0) return undefined
     const result = await runQuote(params)
     if (result) quoteAt = Date.now()
     return result

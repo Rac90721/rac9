@@ -35,6 +35,7 @@ declare module 'vue' {
     HighlightText: typeof import('./components/common/HighlightText.vue')['default']
     HomeBanner: typeof import('./components/business/HomeBanner.vue')['default']
     LoadingSkeleton: typeof import('./components/common/LoadingSkeleton.vue')['default']
+    MapCard: typeof import('./components/business/MapCard.vue')['default']
     MenuSkuPopup: typeof import('./components/business/MenuSkuPopup.vue')['default']
     Money: typeof import('./components/common/Money.vue')['default']
     OrderCard: typeof import('./components/business/OrderCard.vue')['default']

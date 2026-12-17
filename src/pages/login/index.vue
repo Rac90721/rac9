@@ -391,7 +391,7 @@ function onAgreement(name: string): void {
 .login-page {
   min-height: 100vh;
   padding: 0 var(--app-space-6);
-  background: var(--app-color-bg-card);
+  background: var(--app-grad-page);
 
   &__brand {
     display: flex;

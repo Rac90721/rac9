@@ -56,6 +56,13 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '我的足迹' },
       },
       {
+        // v6：拼单主页（底栏「拼单」入口：创建 / 房码加入 / 我的拼单）
+        path: 'group',
+        name: 'StudentGroupHome',
+        component: () => import('@/pages/student/group/index.vue'),
+        meta: { title: '宿舍拼单' },
+      },
+      {
         // 三期批次 C：拼单房间（分享链接直达；需登录）
         path: 'group/:roomId',
         name: 'StudentGroupRoom',
@@ -198,7 +205,28 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '发表评价' },
       },
       {
-        path: 'chat/:orderId',
+        // v6：等级体系（横滑 6 档 + 进度 + 规则 + 流水）
+        path: 'level',
+        name: 'StudentLevel',
+        component: () => import('@/pages/student/level/index.vue'),
+        meta: { title: '我的等级' },
+      },
+      {
+        // v6：7 天无理由退货申请
+        path: 'return-apply/:orderId',
+        name: 'StudentReturnApply',
+        component: () => import('@/pages/student/return/index.vue'),
+        meta: { title: '申请退货' },
+      },
+      {
+        // v6：7 天无理由退货进度
+        path: 'return-detail/:id',
+        name: 'StudentReturnDetail',
+        component: () => import('@/pages/student/return-detail/index.vue'),
+        meta: { title: '退货进度' },
+      },
+      {
+        path: 'chat/:orderId?',
         name: 'StudentChat',
         component: () => import('@/pages/student/chat/index.vue'),
         meta: { title: '在线客服' },

@@ -117,6 +117,47 @@ export const useChatStore = defineStore('chat', () => {
     if (rule) scheduleReply(rule.reply)
   }
 
+  /** v6 智能客服：仅落用户文本（回复由页面接 utils/cs-bot 生成） */
+  function pushUserText(text: string): void {
+    const trimmed = text.trim()
+    if (!trimmed) return
+    pushMessage({
+      id: newId(),
+      sender: 'user',
+      type: 'text',
+      text: trimmed,
+      createdAt: Date.now(),
+    })
+  }
+
+  /** v6 智能客服：落商家/机器人回复 */
+  function pushBotText(text: string): void {
+    pushMessage({
+      id: newId(),
+      sender: 'merchant',
+      type: 'text',
+      text,
+      createdAt: Date.now(),
+    })
+  }
+
+  /** v6：落用户订单卡片（不触发旧自动回复） */
+  function pushUserOrderCard(card: ChatOrderCard): void {
+    pushMessage({
+      id: newId(),
+      sender: 'user',
+      type: 'orderCard',
+      orderCard: card,
+      createdAt: Date.now(),
+    })
+  }
+
+  /** v6：对方正在输入态开关（typing 3 点） */
+  function setTyping(value: boolean): void {
+    clearReplyTimer()
+    merchantTyping.value = value
+  }
+
   /** 发送订单卡片（mock 商家固定回复） */
   function sendOrderCard(card: ChatOrderCard): void {
     pushMessage({
@@ -138,5 +179,9 @@ export const useChatStore = defineStore('chat', () => {
     closeSession,
     sendText,
     sendOrderCard,
+    pushUserText,
+    pushBotText,
+    pushUserOrderCard,
+    setTyping,
   }
 })

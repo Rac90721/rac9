@@ -5,6 +5,9 @@
 
 :root {
   --van-primary-color: var(--app-color-primary);
+  // v6 R2 D-03：全站主 CTA（Vant primary 按钮）统一走柔和渐变 token
+  --van-button-primary-background: var(--app-grad-cta);
+  --van-button-primary-border-color: var(--app-color-primary);
   --van-success-color: var(--app-color-success);
   --van-danger-color: var(--app-color-danger);
   --van-warning-color: var(--app-color-warning);

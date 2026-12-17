@@ -36,7 +36,7 @@ const emit = defineEmits<{
   display: flex;
   overflow-x: auto;
   padding: var(--app-space-2) var(--app-space-4);
-  background: var(--app-color-bg-card);
+  background: var(--app-grad-card);
   scrollbar-width: none;
 
   &::-webkit-scrollbar {

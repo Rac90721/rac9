@@ -6,6 +6,8 @@
  */
 import dayjs from 'dayjs'
 import { BANNER_IMAGES, DISH_IMAGES, REVIEW_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
+import { matchShopKeyword } from '../../../src/utils/shop-search'
+import { getV6Shop, getV6Shops, type V6Shop } from './seed-v6'
 
 /** 商品搜索种子（批次 1：/search/products 与店内搜索共用，对齐菜单域商品） */
 const SEARCH_PRODUCT_SEEDS = [
@@ -18,52 +20,117 @@ const SEARCH_PRODUCT_SEEDS = [
   { sku_id: 71, sku_name: '标准份', product_id: 8, product_name: '香辣炸鸡', price_cents: 1800, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 18, status: 'ON', image_url: DISH_IMAGES[3] },
 ]
 
-/** 评价种子（批次 2：/shops/{id}/reviews 与提交评价共用；对齐后端 snake_case 形状） */
+/** 评价种子（v6 R2 D-13：按店轮流 — 用户/正文/评分/点赞随 shopId 变化，标签集合固定 2/2/2/2/1） */
+const REVIEW_USERS = ['干饭人小王', '图书馆常驻选手', '匿名用户', '夜宵搭子阿哲', '三食堂常客', '篮球场小李', '实验室小陈']
+const REVIEW_DISHES = ['宫保鸡丁饭', '黄焖鸡米饭', '珍珠奶茶', '麻辣烫', '兰州牛肉面', '脆皮炸鸡', '卤肉饭']
 function reviewSeedsOf(shopId: number) {
   const base = dayjs()
+  const pick = (list: string[], offset: number): string => list[(shopId + offset) % list.length]!
+  const mk = (i: number) => {
+    const dish = pick(REVIEW_DISHES, i)
+    const user = i === 2 && shopId % 2 === 0 ? '匿名用户' : pick(REVIEW_USERS, i)
+    const fast = 15 + ((shopId + i) % 9)
+    const imgStart = (shopId + i) % 3
+    return [
+      {
+        id: shopId * 1000 + i + 1,
+        user_id: user === '匿名用户' ? 0 : 100 + ((shopId + i) % 40),
+        user_name: user,
+        rating: i === 2 ? 3 + (shopId % 2) : 5,
+        content: `这家的${dish}真的很顶！分量足味道赞，微辣刚刚好，米饭也是热的（${shopId} 号店实测）。就是高峰期出餐慢了点，建议错峰下单。`,
+        tags: ['味道赞', '分量足', '性价比高'],
+        images: [
+          { id: 1, url: REVIEW_IMAGES[imgStart] },
+          { id: 2, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
+          { id: 3, url: REVIEW_IMAGES[(imgStart + 2) % REVIEW_IMAGES.length] },
+        ],
+        likes: 18 + ((shopId * 3 + i) % 20),
+        created_at: base.subtract(2 + i, 'hour').toISOString(),
+        reply: { content: '感谢支持！高峰期我们会加派人手，欢迎再来～', created_at: base.subtract(1, 'hour').toISOString() },
+      },
+      {
+        id: shopId * 1000 + i + 1,
+        user_id: user === '匿名用户' ? 0 : 120 + ((shopId + i) % 40),
+        user_name: user,
+        rating: 5,
+        content: `送餐速度很快，从下单到送到楼下只用了 ${fast} 分钟。包装很用心，汤汁一点没洒。味道赞！`,
+        tags: ['味道赞', '送餐快', '包装好'],
+        images: [
+          { id: 1, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
+          { id: 2, url: REVIEW_IMAGES[(imgStart + 2) % REVIEW_IMAGES.length] },
+        ],
+        likes: 24 + ((shopId * 5 + i) % 25),
+        created_at: base.subtract(1, 'day').toISOString(),
+      },
+      {
+        id: shopId * 1000 + i + 1,
+        user_id: 0, // 匿名
+        user_name: '匿名用户',
+        rating: 3 + (shopId % 2),
+        content: `中规中矩吧，${dish}口味还行，配送费 2 块钱可以接受，就是打包盒有点软，不影响吃。`,
+        tags: ['分量足', '送餐快', '包装好'],
+        images: [],
+        likes: 2 + (shopId % 6),
+        created_at: base.subtract(3, 'day').toISOString(),
+      },
+    ][i]!
+  }
+  // 固定槽位：槽 0 = 味道赞/分量足/性价比高；槽 1 = 味道赞/送餐快/包装好；槽 2 = 分量足/送餐快/包装好
   return [
-    {
-      id: shopId * 1000 + 1,
-      user_id: 101,
-      user_name: '干饭人小王',
-      rating: 5,
-      content: '宫保鸡丁饭真的很顶！鸡肉给的量足，花生米脆脆的，微辣刚刚好，米饭也是热的。就是高峰期排队出餐慢了点，建议错峰下单。整体五星推荐！',
-      images: [{ id: 1, url: REVIEW_IMAGES[0] }, { id: 2, url: REVIEW_IMAGES[1] }, { id: 3, url: REVIEW_IMAGES[2] }],
-      likes: 24,
-      created_at: base.subtract(2, 'hour').toISOString(),
-      reply: { content: '感谢支持！高峰期我们会加派人手，欢迎再来～', created_at: base.subtract(1, 'hour').toISOString() },
-    },
-    {
-      id: shopId * 1000 + 2,
-      user_id: 102,
-      user_name: '图书馆常驻选手',
-      rating: 5,
-      content: '送餐速度很快，从下单到送到楼下只用了 18 分钟。包装很用心，汤汁一点没洒。味道赞！',
-      images: [{ id: 1, url: REVIEW_IMAGES[3] }, { id: 2, url: REVIEW_IMAGES[4] }],
-      likes: 31,
-      created_at: base.subtract(1, 'day').toISOString(),
-    },
-    {
-      id: shopId * 1000 + 3,
-      user_id: 0, // 匿名
-      user_name: '匿名用户',
-      rating: 3,
-      content: '中规中矩吧，配送费 2 块钱可以接受，就是打包盒有点软，拿到手的时候有一点点变形，不影响吃。',
-      images: [],
-      likes: 3,
-      created_at: base.subtract(3, 'day').toISOString(),
-    },
+    { ...mk(0), id: shopId * 1000 + 1 },
+    { ...mk(1), id: shopId * 1000 + 2 },
+    { ...mk(2), id: shopId * 1000 + 3 },
   ]
 }
 
 export interface MockState {
   orderCount: number
+  /** 最近一次报价合计（POST /orders 回显；券 4 → -300 演示） */
+  lastQuoteTotalCents: number | null
+  /** v6 R3 N-01：最近一次报价明细（订单详情/金额守恒回显真实商品与单价） */
+  lastQuoteDetail: {
+    itemAmountCents: number
+    packingFeeCents: number
+    deliveryFeeCents: number
+    items: Array<{ skuId: number; skuName: string; productName: string; unitPriceCents: number; qty: number }>
+  } | null
+  /** 最近一次报价所选配送窗（D-17：订单承接同一配送窗，settle/详情/跟踪同源） */
+  lastQuoteWindow: { bizDate: string; timeWindow: string } | null
+  /** 退货演示单（契约镜像；页面状态源在 store/return.ts localStorage） */
+  returns: Array<{
+    id: number
+    return_no: string
+    order_id: number
+    status: string
+    items: Array<{ sku_id: number; sku_name: string; qty: number }>
+    reason: string
+    note: string
+    pickup: string
+    applied_at: string
+    reviewed_at: string | null
+    approved_at: string | null
+    shipped_at: string | null
+    received_at: string | null
+    refunded_at: string | null
+    urged_at: number | null
+    urge_count: number
+  }>
   /** 订单状态机：建单 PENDING_PAYMENT → mock-success 入账后 PENDING_ACCEPT（与 V3 真实后端一致） */
   lastOrder: {
     orderId: number
     orderNo: string
     status: string
     shopId: number
+    /** 订单实付（分；v6 新增，旧构造可省 → 默认 1600） */
+    totalCents?: number
+    /** v6 R2 D-17：下单时选定的配送日 / 配送窗（旧构造可省 → 动态窗） */
+    bizDate?: string
+    timeWindow?: string
+    /** v6 R3 N-01：下单快照（真实商品/金额，详情与经验同源） */
+    itemAmountCents?: number
+    packingFeeCents?: number
+    deliveryFeeCents?: number
+    items?: Array<{ skuId: number; skuName: string; productName: string; unitPriceCents: number; qty: number }>
     /** 履约方式（批次 3：随建单透传，自取单不走骑手轨迹） */
     takeType: string
     createdAt: string
@@ -134,6 +201,10 @@ export function createMockState(): MockState {
   const in7 = dayjs().add(7, 'day').format('YYYY-MM-DD')
   return {
     orderCount: 0,
+    lastQuoteTotalCents: null,
+    lastQuoteDetail: null,
+    lastQuoteWindow: null,
+    returns: [],
     lastOrder: null,
     merchantOrders: [
       {
@@ -152,7 +223,7 @@ export function createMockState(): MockState {
       { id: 1, name: '满 20 减 5', amount_cents: 500, min_order_cents: 2000, expire_date: in30, shop_id: null, status: 'AVAILABLE' },
       { id: 2, name: '满 30 减 8', amount_cents: 800, min_order_cents: 3000, expire_date: in30, shop_id: null, status: 'AVAILABLE' },
       { id: 3, name: '无门槛 3 元券', amount_cents: 300, min_order_cents: 0, expire_date: in15, shop_id: null, status: 'AVAILABLE' },
-      { id: 4, name: '满 15 减 3', amount_cents: 300, min_order_cents: 1500, expire_date: in7, shop_id: null, status: 'OWNED' },
+      { id: 4, name: '满 25 减 3', amount_cents: 300, min_order_cents: 2500, expire_date: in7, shop_id: null, status: 'OWNED' },
       { id: 5, name: '无门槛 1 元券', amount_cents: 100, min_order_cents: 0, expire_date: dayjs().subtract(2, 'day').format('YYYY-MM-DD'), shop_id: null, status: 'USED' },
       { id: 6, name: '满 10 减 2', amount_cents: 200, min_order_cents: 1000, expire_date: dayjs().subtract(1, 'day').format('YYYY-MM-DD'), shop_id: null, status: 'EXPIRED' },
     ],
@@ -177,6 +248,213 @@ function iso(dt: dayjs.Dayjs): string {
   return dt.format('YYYY-MM-DDTHH:mm:ss.SSS')
 }
 
+/**
+ * 动态配送窗（v6 R2 D-17）：从「当前时刻 +20 分钟」向上取整到 10 分钟刻度，
+ * 生成 30 分钟一档的时段（首档 / 次档），下单/结算/详情/跟踪同源使用。
+ */
+function windowOf(nowMs: number = Date.now()): { bizDate: string; timeWindow: string; secondWindow: string } {
+  const step = 10 * 60 * 1000
+  const start = Math.ceil((nowMs + 20 * 60 * 1000) / step) * step
+  const end = start + 30 * 60 * 1000
+  const end2 = end + 30 * 60 * 1000
+  const fmt = (ms: number): string => {
+    const d = new Date(ms)
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  }
+  return {
+    bizDate: dayjs(start).format('YYYY-MM-DD'),
+    timeWindow: `${fmt(start)}-${fmt(end)}`,
+    secondWindow: `${fmt(end)}-${fmt(end2)}`,
+  }
+}
+
+// ==================== v6 种子辅助（seed-v6 派生） ====================
+
+/** 店铺行（GET /shops 元素，snake_case raw → 响应拦截器 camelize） */
+function shopRowOf(shop: V6Shop): Record<string, unknown> {
+  return {
+    id: shop.id,
+    campus_id: shop.campusId,
+    name: shop.name,
+    status: 'OPEN',
+    image_url: shop.id <= 3 ? SHOP_COVERS[shop.id] : null,
+    lng: shop.lng,
+    lat: shop.lat,
+    category: shop.category,
+    phone: `0755-8601${String(shop.id).padStart(4, '0')}`,
+    packing_fee_cents: shop.packingFeeCents,
+    delivery_fee_cents: shop.deliveryFeeCents,
+    min_order_cents: shop.minOrderCents,
+    deliverable: true,
+    reason: '可送',
+    announcement: shop.announcement,
+    eta_minutes: shop.etaMinutes,
+    rating: shop.rating,
+    monthly_sales: shop.monthlySales,
+    kind: shop.kind,
+    tags: shop.tags,
+    supports_7_day_return: shop.supports7DayReturn,
+  }
+}
+
+/** 店铺快照（订单详情 shop 字段，退货准入判定用） */
+function shopSnapshotOf(shop: V6Shop): Record<string, unknown> {
+  return {
+    id: shop.id,
+    name: shop.name,
+    kind: shop.kind,
+    category: shop.category,
+    lng: shop.lng,
+    lat: shop.lat,
+    supports_7_day_return: shop.supports7DayReturn,
+  }
+}
+
+/** skuId → { sku, product, shop } 索引（/quotes 按新 SKU 价计算） */
+let skuIndexCache: Map<number, { skuName: string; priceCents: number; productName: string; shopId: number; shopName: string }> | null = null
+function skuIndexOf(skuId: number) {
+  if (!skuIndexCache) {
+    skuIndexCache = new Map()
+    for (const shop of getV6Shops()) {
+      for (const product of shop.products) {
+        for (const sku of product.skus) {
+          skuIndexCache.set(sku.id, {
+            skuName: sku.name,
+            priceCents: sku.priceCents,
+            productName: product.name,
+            shopId: shop.id,
+            shopName: shop.name,
+          })
+        }
+      }
+    }
+  }
+  return skuIndexCache.get(skuId) ?? null
+}
+
+/** 商品搜索全集：既有 SEARCH_PRODUCT_SEEDS + v6 生成目录（新品 id ≥1001） */
+function allSearchSeeds(): Array<Record<string, unknown>> {
+  const extra: Array<Record<string, unknown>> = []
+  for (const shop of getV6Shops()) {
+    for (const product of shop.products) {
+      if (product.id < 1001) continue
+      const sku = product.skus[0]
+      if (!sku) continue
+      extra.push({
+        sku_id: sku.id,
+        sku_name: sku.name,
+        product_id: product.id,
+        product_name: product.name,
+        price_cents: sku.priceCents,
+        shop_id: shop.id,
+        shop_name: shop.name,
+        sellable: sku.sellable,
+        status: 'ON',
+        image_url: sku.imageUrl,
+      })
+    }
+  }
+  return [...SEARCH_PRODUCT_SEEDS, ...extra]
+}
+
+/** 预置历史单（v6 K15）：920 = RETAIL 已签收 2 天 / 921 = FOOD 已签收 1 天 */
+export const PRESET_ORDER_IDS = [920, 921] as const
+
+function lastOrderRowOf(state: MockState): Record<string, unknown> {
+  const lo = state.lastOrder!
+  return {
+    id: lo.orderId,
+    order_no: lo.orderNo,
+    shop_id: lo.shopId,
+    status: lo.status,
+    total_cents: lo.totalCents ?? 1600,
+    biz_date: lo.bizDate ?? windowOf().bizDate,
+    time_window: lo.timeWindow ?? windowOf().timeWindow,
+    take_type: lo.takeType,
+    created_at: lo.createdAt,
+  }
+}
+
+/** 预置历史单（K15）：920 RETAIL 已签收 2 天 / 921 FOOD 已签收 1 天 */
+function presetOrderDetailOf(orderId: number): Record<string, unknown> {
+  const isRetail = orderId === 920
+  const shop = getV6Shop(isRetail ? 3 : 1)!
+  const deliveredAtMs = Date.now() - (isRetail ? 2 : 1) * 24 * 3600 * 1000
+  const deliveredAt = iso(dayjs(deliveredAtMs))
+  const createdAt = iso(dayjs(deliveredAtMs - 40 * 60 * 1000))
+  const win = windowOf(deliveredAtMs)
+  let item: Record<string, unknown>
+  if (isRetail) {
+    const product = shop.products.find((p) => p.skus.some((s) => s.priceCents > 0))!
+    const sku = product.skus.find((s) => s.priceCents > 0)!
+    item = {
+      id: 9201,
+      sku_id: sku.id,
+      sku_name: `${product.name}（${sku.name}）`,
+      unit_price_cents: sku.priceCents,
+      qty: 1,
+      line_amount_cents: sku.priceCents,
+      refunded_cents: 0,
+    }
+  } else {
+    item = { id: 9211, sku_id: 3, sku_name: '微辣', unit_price_cents: 1300, qty: 1, line_amount_cents: 1300, refunded_cents: 0 }
+  }
+  const itemAmount = Number(item.line_amount_cents)
+  const packing = shop.packingFeeCents
+  const delivery = shop.deliveryFeeCents
+  const total = itemAmount + packing + delivery
+  return {
+    order: {
+      id: orderId,
+      order_no: isRetail ? 'ORD920RETAIL' : 'ORD921FOOD',
+      user_id: 1,
+      shop_id: shop.id,
+      delivery_point_id: 1,
+      delivery_point_name: '东区 3 栋南门',
+      delivery_point_geo: '113.93642,22.54601',
+      biz_date: win.bizDate,
+      time_window: win.timeWindow,
+      status: 'DELIVERED',
+      take_type: 'DELIVERY',
+      version: 0,
+      item_amount_cents: itemAmount,
+      packing_fee_cents: packing,
+      delivery_fee_cents: delivery,
+      total_cents: total,
+      promise_window: win.timeWindow,
+      pay_deadline: null,
+      cancel_reason: null,
+      created_at: createdAt,
+    },
+    shop: shopSnapshotOf(shop),
+    items: [item],
+    timeline: [
+      { event_no: 1, actor: 'STUDENT', action: 'CREATE', detail_json: '{}', created_at: createdAt },
+      { event_no: 2, actor: 'SHOP', action: 'ACCEPT', detail_json: '{}', created_at: iso(dayjs(deliveredAtMs - 30 * 60 * 1000)) },
+      { event_no: 3, actor: 'RIDER', action: 'DELIVERED', detail_json: '{}', created_at: deliveredAt },
+    ],
+    refunds: [],
+    deliveryTask: null,
+    afterSales: [],
+  }
+}
+
+function presetOrderListRowOf(orderId: number): Record<string, unknown> {
+  const detail = presetOrderDetailOf(orderId)
+  const order = detail.order as Record<string, unknown>
+  return {
+    id: order.id,
+    order_no: order.order_no,
+    shop_id: order.shop_id,
+    status: order.status,
+    total_cents: order.total_cents,
+    biz_date: order.biz_date,
+    time_window: order.time_window,
+    take_type: order.take_type,
+    created_at: order.created_at,
+  }
+}
+
 export function handle(
   method: string,
   path: string,
@@ -192,87 +470,125 @@ export function handle(
     ]
   }
   if (method === 'GET' && path === '/api/v1/shops') {
-    const allShops = [
-      { id: 1, campus_id: 1, name: '第一食堂快餐', status: 'OPEN', image_url: SHOP_COVERS[1], lng: 113.9352, lat: 22.5489, category: 'FOOD', phone: '0755-86010001', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, deliverable: true, reason: '可送' },
-      { id: 2, campus_id: 1, name: '二食堂套餐窗口', status: 'OPEN', image_url: SHOP_COVERS[2], lng: 113.9398, lat: 22.5502, category: 'FOOD', phone: '0755-86010002', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, deliverable: true, reason: '可送' },
-      { id: 3, campus_id: 1, name: '校园便利店', status: 'OPEN', image_url: SHOP_COVERS[3], lng: 113.9415, lat: 22.5471, category: 'RETAIL', phone: '0755-86010003', packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, deliverable: true, reason: '可送' },
-    ]
-    // 商家搜索：模糊匹配（keyword 命中店名 **或** 该店任一商品名 → 搜「炸鸡」能出档口）
+    // v6（D-01/D-02）：56 家店由 seed-v6 确定性生成；GET /shops 仍返回 Shop[] 数组
+    // 支持 query: keyword（店名/tags/kind/别名/商品名）· kind（8 类目精确）· category（FOOD/RETAIL）· page/pageSize（切片）
+    const shops = getV6Shops()
     const kw = (query.keyword ?? '').trim()
-    if (!kw) return allShops
-    return allShops.filter(
-      (s) =>
-        s.name.includes(kw) ||
-        SEARCH_PRODUCT_SEEDS.some((p) => p.shop_id === s.id && p.product_name.includes(kw)),
-    )
+    const kind = (query.kind ?? '').trim()
+    const category = (query.category ?? '').trim()
+    let list = shops
+    if (kw && kw !== '全部') {
+      list = list.filter((s) => matchShopKeyword(s, kw, s.products.map((p) => p.name)))
+    }
+    if (kind && kind !== '全部') {
+      list = list.filter((s) => s.kind === kind)
+    }
+    if (category) {
+      list = list.filter((s) => s.category === category)
+    }
+    const rows = list.map(shopRowOf)
+    const page = Number(query.page ?? 0)
+    const pageSize = Number(query.pageSize ?? 0)
+    if (page > 0 && pageSize > 0) {
+      const start = (page - 1) * pageSize
+      return rows.slice(start, start + pageSize)
+    }
+    return rows
   }
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/menu$/.test(path)) {
     const shopId = Number(path.match(/shops\/(\d+)/)?.[1] ?? 1)
-    // v5 R2 D-03：菜单域同样下发门店封面（v5 档口 hero 头图数据源；键名对齐 /shops 的 image_url）
-    const shop = [
-      { id: 1, name: '第一食堂快餐', image_url: SHOP_COVERS[1], packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '欢迎光临！出餐高峰期约 15 分钟，请耐心等候～', rating: 4.8, monthly_sales: 326 },
-      { id: 2, name: '二食堂套餐窗口', image_url: SHOP_COVERS[2], packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '本窗口支持微辣/中辣/特辣，米饭可免费续', rating: 4.6, monthly_sales: 512 },
-      { id: 3, name: '校园便利店', image_url: SHOP_COVERS[3], packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, announcement: '24 小时营业，夜宵补给站', rating: 4.9, monthly_sales: 1203 },
-    ][shopId - 1] ?? { id: shopId, name: '档口', image_url: null, packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: null, rating: null, monthly_sales: null }
-    // 二期 1-2：SKU 分组演示（多组联动：辣度/杯型/冰量/加料；真实后端无分组字段时前端降级单组）
+    const shop = getV6Shop(shopId)
+    if (!shop) return undefined
+    const skus = shop.products.flatMap((p) => p.skus)
+    const base = {
+      shop: {
+        id: shop.id,
+        name: shop.name,
+        status: 'OPEN',
+        image_url: shop.id <= 3 ? SHOP_COVERS[shop.id] : null,
+        category: shop.category,
+        packing_fee_cents: shop.packingFeeCents,
+        delivery_fee_cents: shop.deliveryFeeCents,
+        min_order_cents: shop.minOrderCents,
+        announcement: shop.announcement,
+        rating: shop.rating,
+        monthly_sales: shop.monthlySales,
+        kind: shop.kind,
+        lng: shop.lng,
+        lat: shop.lat,
+        supports_7_day_return: shop.supports7DayReturn,
+      },
+      products: shop.products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        status: 'ON',
+        description: p.description,
+      })),
+      skus: skus.map((s) => ({
+        id: s.id,
+        product_id: s.productId,
+        name: s.name,
+        price_cents: s.priceCents,
+        sellable: s.sellable,
+        status: s.status,
+        image_url: s.imageUrl,
+      })),
+    }
+    if (shopId !== 1) {
+      // v6 K8：非 1 号店按 6 个栏目分组（侧边栏 6 分组滚动联动）
+      const names = ['招牌推荐', '热销榜', '主食', '小吃', '饮品', '其他']
+      const ids = shop.products.map((p) => p.id)
+      const n = ids.length
+      const baseSize = Math.floor(n / names.length)
+      const rem = n % names.length
+      let cursor = 0
+      const sections = names
+        .map((name, i) => {
+          const size = baseSize + (i < rem ? 1 : 0)
+          const productIds = ids.slice(cursor, cursor + size)
+          cursor += size
+          return { id: i + 1, name, sort: i + 1, product_ids: productIds }
+        })
+        .filter((sec) => sec.product_ids.length > 0)
+      return { ...base, sections }
+    }
+    // 1 号店保留 v5 多规格分组 / 加料 / 栏目演示（既有 E2E 断言）
+    const skuOf = (id: number) => {
+      const s = skus.find((x) => x.id === id)
+      return s
+        ? { id: s.id, product_id: s.productId, name: s.name, price_cents: s.priceCents, sellable: s.sellable, status: s.status }
+        : null
+    }
+    const groupSkus = (ids: number[]) => ids.map(skuOf).filter((x): x is NonNullable<typeof x> => x !== null)
     return {
-      shop: { ...shop, status: 'OPEN' },
-      products: [
-        { id: 3, name: '宫保鸡丁饭', category: 'FOOD', status: 'ON' },
-        { id: 4, name: '矿泉水 550ml', category: 'RETAIL', status: 'ON' },
-        { id: 5, name: '珍珠奶茶', category: 'FOOD', status: 'ON' },
-      ],
-      skus: [
-        { id: 3, product_id: 3, name: '微辣', price_cents: 1300, sellable: 25, status: 'ON', image_url: DISH_IMAGES[3] },
-        { id: 4, product_id: 4, name: '550ml', price_cents: 200, sellable: 50, status: 'ON', image_url: DISH_IMAGES[4] },
-        { id: 51, product_id: 5, name: '中杯', price_cents: 900, sellable: 40, status: 'ON', image_url: DISH_IMAGES[5] },
-        { id: 52, product_id: 5, name: '大杯', price_cents: 1200, sellable: 40, status: 'ON', image_url: DISH_IMAGES[5] },
-        { id: 53, product_id: 5, name: '去冰', price_cents: 0, sellable: 99, status: 'ON', image_url: DISH_IMAGES[5] },
-        { id: 54, product_id: 5, name: '少冰', price_cents: 0, sellable: 99, status: 'ON', image_url: DISH_IMAGES[5] },
-        { id: 55, product_id: 5, name: '正常冰', price_cents: 0, sellable: 99, status: 'ON', image_url: DISH_IMAGES[5] },
-      ],
+      ...base,
       sku_groups: [
-        {
-          name: '辣度',
-          skus: [{ id: 3, product_id: 3, name: '微辣', price_cents: 1300, sellable: 25, status: 'ON' }],
-        },
-        {
-          name: '杯型',
-          skus: [
-            { id: 51, product_id: 5, name: '中杯', price_cents: 900, sellable: 40, status: 'ON' },
-            { id: 52, product_id: 5, name: '大杯', price_cents: 1200, sellable: 40, status: 'ON' },
-          ],
-        },
-        {
-          name: '冰量',
-          skus: [
-            { id: 53, product_id: 5, name: '去冰', price_cents: 0, sellable: 99, status: 'ON' },
-            { id: 54, product_id: 5, name: '少冰', price_cents: 0, sellable: 99, status: 'ON' },
-            { id: 55, product_id: 5, name: '正常冰', price_cents: 0, sellable: 99, status: 'ON' },
-          ],
-        },
+        { name: '辣度', skus: groupSkus([3]) },
+        { name: '杯型', skus: groupSkus([51, 52]) },
+        { name: '冰量', skus: groupSkus([53, 54, 55]) },
       ],
-      // 加料（店铺级；带价格追加计算，二期 1-2 演示）
       toppings: [
         { id: 11, name: '珍珠', price_cents: 200 },
         { id: 12, name: '椰果', price_cents: 200 },
         { id: 13, name: '布丁', price_cents: 300 },
       ],
-      // 栏目分组元数据（批次 G2：仅 1 号店有 → 演示 sections 分组；2/3 号店键消失 → 回退 category）
-      ...(shopId === 1
-        ? {
-            // v5 R2 D-14：一个商品只挂一个栏目（原 5 同时挂「招牌套餐」「饮品」→ 菜单同菜品重复出现）
-            sections: [
-              { id: 1, name: '招牌套餐', sort: 1, product_ids: [3, 5] },
-              { id: 2, name: '饮品', sort: 2, product_ids: [4] },
-            ],
-          }
-        : {}),
+      sections: [
+        { id: 1, name: '招牌套餐', sort: 1, product_ids: [3, 5] },
+        { id: 2, name: '饮品', sort: 2, product_ids: [4] },
+      ],
     }
   }
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/delivery-slots$/.test(path)) {
     // 批次 G1：状态化（PUT /merchant/slots/{id} 修改后此处同步变化，学生端时段选择联动）
-    return state.shopSlots.map((s) => ({ ...s }))
+    // v6 R2 D-17：时段窗按当前时刻动态生成（首档 = now+20min 取整后的 30 分钟窗；次档顺延），
+    // 保留 shop_slot_id / 配额 / 状态等 state 字段不变（商户端修改仍联动）。
+    const win = windowOf(Date.now())
+    return state.shopSlots.map((s, idx) => ({
+      ...s,
+      biz_date: win.bizDate,
+      time_window: idx === 0 ? win.timeWindow : win.secondWindow,
+    }))
   }
   if (method === 'GET' && path === '/api/v1/campuses') {
     return [{ id: 1, name: '滨海校区', status: 'ACTIVE' }]
@@ -298,20 +614,27 @@ export function handle(
   if (method === 'GET' && path === '/api/v1/search/products') {
     const kw = (query.keyword ?? '').trim().toLowerCase()
     if (!kw) return { items: [], next_cursor: null }
-    const items = SEARCH_PRODUCT_SEEDS.filter(
-      (s) => s.product_name.toLowerCase().includes(kw) || s.sku_name.toLowerCase().includes(kw),
-    )
+    const items = allSearchSeeds()
+      .filter(
+        (s) =>
+          String(s.product_name).toLowerCase().includes(kw) ||
+          String(s.sku_name).toLowerCase().includes(kw),
+      )
+      .slice(0, 60)
     return { items, next_cursor: null }
   }
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/products\/search$/.test(path)) {
     const shopId = Number(path.match(/shops\/(\d+)/)?.[1] ?? 1)
     const kw = (query.keyword ?? '').trim().toLowerCase()
     const items = kw
-      ? SEARCH_PRODUCT_SEEDS.filter(
-          (s) =>
-            s.shop_id === shopId &&
-            (s.product_name.toLowerCase().includes(kw) || s.sku_name.toLowerCase().includes(kw)),
-        )
+      ? allSearchSeeds()
+          .filter(
+            (s) =>
+              s.shop_id === shopId &&
+              (String(s.product_name).toLowerCase().includes(kw) ||
+                String(s.sku_name).toLowerCase().includes(kw)),
+          )
+          .slice(0, 60)
       : []
     return { items, next_cursor: null }
   }
@@ -320,17 +643,21 @@ export function handle(
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/reviews$/.test(path)) {
     const shopId = Number(path.match(/shops\/(\d+)/)?.[1] ?? 1)
     const reviews = reviewSeedsOf(shopId)
+    // v6：标签计数由评价数据算（每条评价带 tags）
+    const tagOrder = ['味道赞', '分量足', '送餐快', '包装好', '性价比高']
+    const tagCounts = new Map<string, number>()
+    for (const r of reviews) {
+      for (const t of r.tags ?? []) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1)
+    }
+    // v6 R2 D-13：均分 = 本店 rating；总条数随 shopId 变化（不再 56 家同源）
+    const shop = getV6Shop(shopId)
+    const avgRating = shop ? Number(shop.rating.toFixed(1)) : 4.8
+    const totalReviews = 30 + ((shopId * 41) % 280)
     return {
       summary: {
-        avg_rating: 4.8,
-        total: 326,
-        tags: [
-          { text: '味道赞', count: 128 },
-          { text: '分量足', count: 96 },
-          { text: '送餐快', count: 74 },
-          { text: '包装好', count: 51 },
-          { text: '性价比高', count: 43 },
-        ],
+        avg_rating: avgRating,
+        total: totalReviews,
+        tags: tagOrder.map((text) => ({ text, count: tagCounts.get(text) ?? 0 })),
       },
       reviews,
       next_cursor: null,
@@ -445,37 +772,86 @@ export function handle(
 
   // ---- 报价 / 建单 / 支付 ----
   if (method === 'POST' && path === '/api/v1/quotes') {
-    const req = (body ?? {}) as { items?: Array<{ skuId: number; qty: number }> }
-    const rawItems = req.items && req.items.length > 0 ? req.items : [{ skuId: 3, qty: 1 }]
-    const items = rawItems.map((it) => ({
+    // v6：按 shopId 取打包/配送费 + 按 seed SKU 索引取真实单价
+    const req = (body ?? {}) as {
+      shopId?: number
+      items?: Array<{ skuId: number; qty: number }>
+      date?: string
+      timeWindow?: string
+    }
+    const shopId = typeof req.shopId === 'number' ? req.shopId : 1
+    const shop = getV6Shop(shopId)
+    // v6 R3 N-01：缺 items 或未知 SKU 一律 4xx（返回 undefined → mock 层 404），
+    // 不得静默回落默认 sku3 / 200 分（曾导致非 ¥13 菜品按 ¥13 结算）。
+    const rawItems = Array.isArray(req.items) ? req.items : []
+    if (rawItems.length === 0) return undefined
+    const looked = rawItems.map((it) => ({ it, found: skuIndexOf(it.skuId) }))
+    if (looked.some((x) => !x.found)) return undefined
+    const items = looked.map(({ it, found }) => ({
       skuId: it.skuId,
-      skuName: it.skuId === 3 ? '微辣' : '550ml',
+      skuName: found!.skuName,
+      productName: found!.productName,
       qty: it.qty,
-      unitPriceCents: it.skuId === 3 ? 1300 : 200,
+      unitPriceCents: found!.priceCents,
     }))
     const itemAmount = items.reduce((sum, i) => sum + i.unitPriceCents * i.qty, 0)
+    const packingFeeCents = shop?.packingFeeCents ?? 100
+    const deliveryFeeCents = shop?.deliveryFeeCents ?? 200
+    const totalCents = itemAmount + packingFeeCents + deliveryFeeCents
+    state.lastQuoteTotalCents = totalCents
+    state.lastQuoteDetail = {
+      itemAmountCents: itemAmount,
+      packingFeeCents,
+      deliveryFeeCents,
+      items: items.map((i) => ({
+        skuId: i.skuId,
+        skuName: i.skuName,
+        productName: i.productName,
+        unitPriceCents: i.unitPriceCents,
+        qty: i.qty,
+      })),
+    }
+    // v6 R2 D-17：配送窗优先取请求所选时段（与 /delivery-slots 同源），缺省按当前时刻动态生成
+    const win = windowOf(Date.now())
+    const bizDate = (req.date ?? '').trim() || win.bizDate
+    const timeWindow = (req.timeWindow ?? '').trim() || win.timeWindow
+    state.lastQuoteWindow = { bizDate, timeWindow }
     return {
       quoteId: 9001,
       itemAmountCents: itemAmount,
-      packingFeeCents: 100,
-      deliveryFeeCents: 200,
-      totalCents: itemAmount + 300,
+      packingFeeCents,
+      deliveryFeeCents,
+      totalCents,
       items,
       deliveryPoint: { id: 1, name: '东区 3 栋南门', lng: 113.93642, lat: 22.54601 },
-      bizDate: dayjs().add(1, 'day').format('YYYY-MM-DD'),
-      timeWindow: '11:00-11:30',
+      bizDate,
+      timeWindow,
     }
   }
   if (method === 'POST' && path === '/api/v1/orders') {
     state.orderCount += 1
-    // 批次 4-1 演示：mock 读 couponId 折扣（券 4 = 满 15 减 3），保证前端展示与订单金额一致
+    // 批次 4-1 演示：mock 读 couponId 折扣（券 4 = 满 25 减 3）；v6：回显最近一次报价合计
     const req = (body ?? {}) as { couponId?: number; takeType?: string }
-    const totalCents = req.couponId === 4 ? 1300 : 1600
+    const base = state.lastQuoteTotalCents ?? 1600
+    const totalCents = req.couponId === 4 ? Math.max(0, base - 300) : base
+    const win = state.lastQuoteWindow ?? windowOf(Date.now())
+    const detail = state.lastQuoteDetail
     state.lastOrder = {
       orderId: 100 + state.orderCount,
       orderNo: `ORDdemo${String(state.orderCount).padStart(4, '0')}`,
       status: 'PENDING_PAYMENT',
       shopId: 1,
+      totalCents,
+      bizDate: win.bizDate,
+      timeWindow: win.timeWindow,
+      ...(detail
+        ? {
+            itemAmountCents: detail.itemAmountCents,
+            packingFeeCents: detail.packingFeeCents,
+            deliveryFeeCents: detail.deliveryFeeCents,
+            items: detail.items,
+          }
+        : {}),
       takeType: req.takeType === 'SELF_PICKUP' ? 'SELF_PICKUP' : 'DELIVERY',
       createdAt: iso(dayjs()),
       riderStartedAt: null,
@@ -492,7 +868,7 @@ export function handle(
     return {
       paymentId: 7001,
       prepayId: 'MOCK-PREPAY-101-7001',
-      amountCents: 1600,
+      amountCents: state.lastOrder?.totalCents ?? 1600,
       channel: 'MOCK',
       callbackPath: '/api/v1/callbacks/payments',
       payDeadline: iso(dayjs().add(10, 'minute')),
@@ -509,9 +885,9 @@ export function handle(
           order_no: lo.orderNo,
           status: 'PENDING_ACCEPT',
           version: 0,
-          total_cents: 1600,
-          biz_date: dayjs().format('YYYY-MM-DD'),
-          time_window: '11:00-11:30',
+          total_cents: lo.totalCents ?? 1600,
+          biz_date: lo.bizDate ?? windowOf().bizDate,
+          time_window: lo.timeWindow ?? windowOf().timeWindow,
           delivery_point_name: '东区 3 栋南门',
           created_at: iso(dayjs()),
         })
@@ -522,19 +898,11 @@ export function handle(
 
   // ---- 订单查询 ----
   if (method === 'GET' && path === '/api/v1/orders') {
-    if (!state.lastOrder) return { items: [], nextCursor: null }
+    // v6：预置历史单 920（RETAIL 已签收 2 天）/ 921（FOOD 已签收 1 天）+ 本次会话下过的单
+    const presets = PRESET_ORDER_IDS.map((id) => presetOrderListRowOf(id))
     const items = [
-      {
-        id: state.lastOrder.orderId,
-        order_no: state.lastOrder.orderNo,
-        shop_id: 1,
-        status: state.lastOrder.status,
-        total_cents: 1600,
-        biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
-        time_window: '11:00-11:30',
-        take_type: state.lastOrder.takeType,
-        created_at: state.lastOrder.createdAt,
-      },
+      ...(state.lastOrder ? [lastOrderRowOf(state)] : []),
+      ...presets,
     ]
     // v5 F3（G4）：status 条件生效（依赖 adapter 把 config.params 并入 query）
     const status = (query.status ?? '').trim()
@@ -543,8 +911,15 @@ export function handle(
   }
   if (method === 'GET' && /^\/api\/v1\/orders\/\d+$/.test(path)) {
     const orderId = Number(path.split('/').pop())
+    if ((PRESET_ORDER_IDS as readonly number[]).includes(orderId)) {
+      return presetOrderDetailOf(orderId)
+    }
     const lo = state.lastOrder
     const status = lo?.status ?? 'PENDING_PAYMENT'
+    const shop = getV6Shop(lo?.shopId ?? 1)
+    const win = windowOf(Date.now())
+    const bizDate = lo?.bizDate ?? win.bizDate
+    const timeWindow = lo?.timeWindow ?? win.timeWindow
     // 配送链路进行中：详情附配送任务（骑手卡/取餐码/时间轴数据源）
     const inFulfill = status === 'READY_FOR_PICKUP' || status === 'DELIVERING' || status === 'DELIVERED'
     return {
@@ -556,21 +931,33 @@ export function handle(
         delivery_point_id: 1,
         delivery_point_name: '东区 3 栋南门',
         delivery_point_geo: '113.93642,22.54601',
-        biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
-        time_window: '11:00-11:30',
+        biz_date: bizDate,
+        time_window: timeWindow,
         status,
         take_type: lo?.takeType ?? 'DELIVERY',
         version: 0,
-        item_amount_cents: 1300,
-        packing_fee_cents: 100,
-        delivery_fee_cents: 200,
-        total_cents: 1600,
-        promise_window: '11:00-11:30',
+        item_amount_cents: lo?.itemAmountCents ?? 1300,
+        packing_fee_cents: lo?.packingFeeCents ?? 100,
+        delivery_fee_cents: lo?.deliveryFeeCents ?? 200,
+        total_cents: lo?.totalCents ?? 1600,
+        promise_window: timeWindow,
         pay_deadline: iso(dayjs().add(10, 'minute')),
         cancel_reason: null,
         created_at: lo?.createdAt ?? iso(dayjs()),
       },
-      items: [{ id: 1, sku_id: 3, sku_name: '微辣', unit_price_cents: 1300, qty: 1, line_amount_cents: 1300, refunded_cents: 0 }],
+      shop: shop ? shopSnapshotOf(shop) : undefined,
+      items: (lo?.items && lo.items.length > 0
+        ? lo.items
+        : [{ skuId: 3, skuName: '微辣', productName: '宫保鸡丁饭', unitPriceCents: 1300, qty: 1 }]
+      ).map((it, idx) => ({
+        id: idx + 1,
+        sku_id: it.skuId,
+        sku_name: `${it.productName} · ${it.skuName}`,
+        unit_price_cents: it.unitPriceCents,
+        qty: it.qty,
+        line_amount_cents: it.unitPriceCents * it.qty,
+        refunded_cents: 0,
+      })),
       timeline: [{ event_no: 1, actor: 'STUDENT', action: 'CREATE', detail_json: '{}', created_at: lo?.createdAt ?? iso(dayjs()) }],
       refunds: [],
       deliveryTask: inFulfill && (lo?.takeType ?? 'DELIVERY') !== 'SELF_PICKUP'
@@ -849,6 +1236,80 @@ export function handle(
   // ---- 催单（四期 B：演示级，欠债 #17） ----
   if (method === 'POST' && /^\/api\/v1\/orders\/\d+\/urge$/.test(path)) {
     return { urged: true }
+  }
+
+  // ---- 7 天无理由退货（v6 N-02 / D-07：契约镜像，页面状态源在 store/return.ts localStorage） ----
+  if (method === 'POST' && path === '/api/v1/returns') {
+    const req = (body ?? {}) as {
+      orderId?: number
+      items?: Array<{ skuId?: number; skuName?: string; qty?: number }>
+      reason?: string
+      note?: string
+      pickup?: string
+    }
+    const id = state.returns.length + 1
+    const now = iso(dayjs())
+    const row = {
+      id,
+      return_no: `RT${dayjs().format('YYMMDD')}${String(id).padStart(4, '0')}`,
+      order_id: req.orderId ?? 0,
+      status: 'APPLIED',
+      items: (req.items ?? []).map((it) => ({ sku_id: it.skuId ?? 0, sku_name: it.skuName ?? '', qty: it.qty ?? 1 })),
+      reason: req.reason ?? '',
+      note: req.note ?? '',
+      pickup: req.pickup ?? 'PICKUP',
+      applied_at: now,
+      reviewed_at: null,
+      approved_at: null,
+      shipped_at: null,
+      received_at: null,
+      refunded_at: null,
+      urged_at: null,
+      urge_count: 0,
+    }
+    state.returns.push(row)
+    return row
+  }
+  if (method === 'GET' && path === '/api/v1/returns') {
+    const orderId = Number(query.orderId ?? 0)
+    const rows = orderId ? state.returns.filter((r) => r.order_id === orderId) : state.returns
+    return rows.map((r) => ({ ...r }))
+  }
+  if (method === 'POST' && /^\/api\/v1\/returns\/\d+\/advance$/.test(path)) {
+    const id = Number(path.split('/')[4])
+    const row = state.returns.find((r) => r.id === id)
+    if (!row) return undefined
+    const nextMap: Record<string, string> = {
+      APPLIED: 'REVIEWING',
+      REVIEWING: 'APPROVED',
+      APPROVED: 'RETURNING',
+      RETURNING: 'RECEIVED',
+      RECEIVED: 'REFUNDED',
+    }
+    const next = nextMap[row.status]
+    if (next) {
+      row.status = next
+      const now = iso(dayjs())
+      if (next === 'REVIEWING') row.reviewed_at = now
+      if (next === 'APPROVED') row.approved_at = now
+      if (next === 'RETURNING') row.shipped_at = now
+      if (next === 'RECEIVED') row.received_at = now
+      if (next === 'REFUNDED') row.refunded_at = now
+    }
+    return { ...row }
+  }
+  if (method === 'POST' && /^\/api\/v1\/returns\/\d+\/urge$/.test(path)) {
+    const id = Number(path.split('/')[4])
+    const row = state.returns.find((r) => r.id === id)
+    if (!row) return undefined
+    row.urged_at = Date.now()
+    row.urge_count += 1
+    return { ...row }
+  }
+  if (method === 'GET' && /^\/api\/v1\/returns\/\d+$/.test(path)) {
+    const id = Number(path.split('/')[4])
+    const row = state.returns.find((r) => r.id === id)
+    return row ? { ...row } : undefined
   }
 
   return undefined

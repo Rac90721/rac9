@@ -22,8 +22,11 @@ export type ServiceFn<T, P extends unknown[] = []> = (...args: [...P, RequestOpt
 export interface UseRequestOptions<T, P extends unknown[]> {
   /** 手动模式：不自动执行，仅由 run() 触发（默认 false） */
   manual?: boolean
-  /** 首次执行参数（及 refresh 复用的参数） */
-  defaultParams?: P
+  /**
+   * 首次执行参数（可传数组或 getter）。
+   * v6 R2 D-07：传 getter 时 refresh/依赖变化会读取最新参数（解决同路由仅改参数不刷新）。
+   */
+  defaultParams?: P | (() => P)
   /** 依赖变化自动刷新（manual=true 时无效） */
   refreshDeps?: WatchSource | WatchSource[]
   /** 依赖刷新的防抖（毫秒）；run() 手动触发不防抖 */
@@ -56,7 +59,9 @@ export function useRequest<T, P extends unknown[] = []>(
 
   let controller: AbortController | null = null
   let seq = 0
-  let lastParams: P | null = defaultParams ?? null
+  const defaultsNow = (): P | undefined =>
+    typeof defaultParams === 'function' ? (defaultParams as () => P)() : defaultParams
+  let lastParams: P | null = defaultsNow() ?? null
 
   async function execute(params: P): Promise<T | undefined> {
     // 竞态保护：新请求取消上一个
@@ -91,7 +96,7 @@ export function useRequest<T, P extends unknown[] = []>(
   }
 
   const run = async (...args: P) => execute(args)
-  const refresh = async () => execute(lastParams ?? ([] as unknown as P))
+  const refresh = async () => execute(defaultsNow() ?? lastParams ?? ([] as unknown as P))
   const cancel = () => {
     controller?.abort()
     loading.value = false
@@ -109,7 +114,7 @@ export function useRequest<T, P extends unknown[] = []>(
   // 自动首拉
   onMounted(() => {
     if (!manual) {
-      void execute(lastParams ?? ([] as unknown as P))
+      void execute(defaultsNow() ?? lastParams ?? ([] as unknown as P))
     }
   })
 

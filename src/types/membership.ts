@@ -24,11 +24,11 @@ export interface MembershipPlan {
   periodDays: number
 }
 
-/** 演示套餐：月卡 9.9 元 */
+/** 演示套餐：月卡 30 元（v6 US-10：¥30/月） */
 export const MEMBERSHIP_PLAN: MembershipPlan = {
   id: 1,
   name: '校园外卖会员 · 月卡',
-  priceCents: 990,
+  priceCents: 3000,
   periodDays: 30,
 }
 

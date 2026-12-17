@@ -62,12 +62,27 @@ export interface Shop {
   etaMinutes?: number | null
   /** 与交付点/用户距离（米）；前端已改为按 lng/lat 实时计算，此字段不再使用 */
   distanceM?: number | null
+
+  // ---- v6 增量（8 类目 / 命中 / 退货准入）----
+  /** 8 类目：快餐/面食/奶茶/炸鸡/水果/零食/饮品/便利店 */
+  kind?: string | null
+  /** 店铺标签（关键词命中 / 菜品风格） */
+  tags?: string[]
+  /** 是否支持 7 天无理由退货（便利店零售） */
+  supports7DayReturn?: boolean
 }
 
 /** GET /shops 查询参数（date/timeWindow 为后端废弃死参数，前端不传） */
 export interface ShopListParams {
   keyword?: string
   deliveryPointId?: number
+  /** v6：8 类目精确过滤 */
+  kind?: string
+  /** v6：FOOD / RETAIL */
+  category?: string
+  /** v6：可选分页（简化契约：page 存在时返回该页切片） */
+  page?: number
+  pageSize?: number
 }
 
 /**
@@ -144,6 +159,11 @@ export interface MenuData {
     rating?: number | null
     /** 月售单量 */
     monthlySales?: number | null
+    /** v6：8 类目 / 坐标 / 退货准入（档口小地图 + RETAIL 标） */
+    kind?: string | null
+    lng?: number | null
+    lat?: number | null
+    supports7DayReturn?: boolean
   }
   products: ShopProduct[]
   skus: ShopSku[]

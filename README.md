@@ -185,3 +185,72 @@ pnpm build            # 生产构建（含类型检查）
 - 真实联调：后端 8080 + `.env.development` 置 `VITE_DEV_MOCK=false`；构建版 `pnpm build:real` → `dist-real/`（gitignore，不上传）
 - 3 分钟答辩脚本：见 [`docs/3分钟答辩演示脚本.md`](../docs/3分钟答辩演示脚本.md)
 - 完整契约与降级说明见 [`docs/前端数据字典.md`](../docs/前端数据字典.md)。
+
+
+---
+
+## 🎉 v6.0.0 · 增量：真实 · 点得动 · 留得住
+
+- 版本：`rac9 v6.0.0`（我的页底部可见）。分支 `feat/v6`。
+- **图物对应**：29 张品类图（`src/assets/images/dishes/gen-*.webp`，来源主理人 ImageGen `v6-assets-gen/dish-*.png`，
+  `scripts/build-assets-v6.py` 288×288 q64 压缩，合计 ≈286KB）；`constants/dishImage.ts` 按 **菜名关键词有序命中 → 类目默认**
+  解析本地图（`resolveDishImage(name, kind)`），全站菜品卡 / 猜你喜欢 / 搜索商品卡统一走该函数（不再使用 `dish-3/4/5`、`guess-*`）。
+- **数据规模**：56 家店 × 15–18 品（全量 ≥840 SKU），运行时确定性生成（`tests/e2e/mock/seed-v6.ts`，`mulberry32(20261217)`，
+  不落字面量、同 seed 同结果）；既有 3 店（id 1/2/3）店名 / 既有 SKU / 价格保持不变；新店 id 101–153；
+  类目价格带见 `constants/v6-price-band.ts`（2025-12 调研行情，生成与校验共用）。
+- **点得动**：金刚区 8 项 + 全部均出店（`keyword` + `kind` 叠加过滤）；猜你喜欢常显介绍 + ≥6 卡带理由；
+  档口侧边栏 6 分组 `getBoundingClientRect` 相对滚动定位 + 滚动高亮同步；评价标签 button 可点筛选 / 取消 / 复位；
+  底栏 5 项（首页 / 拼单 / 神券 / 订单 / 我的）新增 `/student/group` 拼单主页；地图三处（订单详情常显 / 档口商家位置 / 跟踪页）。
+- **留得住**：等级体系 LV1–LV6（`utils/level.ts` + `store/level.ts`，`rac9-level-v1`；每消费 1 元 = 10 经验；
+  支付成功提示「本单实付 ¥16.00，+160 经验 · 当前 LV1（160/200）」）；7 天无理由退货（仅便利店 RETAIL 已签收 ≤7 天：
+  申请页 → 退货地址卡「校园便利店退货仓 · 东区物流中心 3 号仓」→ 5 节点时间轴 + 模拟推进/催办/撤销，
+  `rac9-returns-v1`；食品类给替代文案转售后）；智能客服 12 意图 reducer（`utils/cs-bot.ts`，回复引用真实订单号/¥/分钟/HH:mm，
+  退款 3 轮选单→选原因→工单号，催单 5 分钟冷却，兜底转人工）。
+- **视觉**：柔和渐变 Token（`--app-grad-page/card/hero`，三主题各一套；`themeCssVarsOf` 追加 3 渐变变量）；
+  我的页重构 4 区块（身份卡 / 资产 4 格 / 会员·等级卡 / 分组列表），头图跟随主题；会员 **¥30/月**（`PLAN.priceCents = 3000`）。
+- **v6 演示级清单（本地 localStorage / 内存，非后端持久化）**：
+  1. 等级经验 `rac9-level-v1`（设置页可「重置演示数据」）
+  2. 退货记录 `rac9-returns-v1`（退款为状态机 + 本地流水，无真实资金流）
+  3. 智能客服会话（页面内存 + `campus_delivery_chat` 历史）
+  4. 预置历史单 920（RETAIL 已签收 2 天）/ 921（FOOD 已签收 1 天）用于退货准入演示
+  5. `/shops` 分页为简化契约：`GET /shops` 仍返回 `Shop[]`，前端 slice 分页（pageSize=10，共 6 页）
+
+
+### v6 Round 2（QA R1 修复）
+
+- **K4**：新增 4 张水果图（`gen-fruit-mango/berry/watermelon/box.webp`，共 **33 张** gen 图，合计 ≈326KB）；水果 5 家池 → 6 key（唯一图 ≥3、相邻不同图、单图上限全过）；`gen-breakfast`/`gen-salad` 由快餐店「晨光早餐套餐」「鸡胸肉轻食沙拉」命中。
+- **K6**：猜你喜欢卡内新增 `+` 加购按钮（`.guess-like__add`，直接 `cart.add`，不跳店；单规格取默认 SKU，多规格取引擎最低价可售 SKU）。
+- **K12**：我的页列表改为 12 条轻量行（12/12 入口仍可达，3 个 sheet 支持 Esc 关闭）；首屏可见元素 90 vs v5 173 = **52.0%**（≤60%）；全页 DOM 190 vs 295 = **−35.6%**（≤−25%）。
+- **K17**：`--van-button-primary-background: var(--app-grad-cta)` 全站主 CTA 渐变 100%；DishItem / 秒杀卡 / 我的页行等补柔和渐变（probe 口径 45/45 = 100%）；`--app-color-text-3` 压深为 `#687080`（白底 4.98 / 暖底 4.58）、`--app-color-price` 压深为 `#cf2a1f`（5.24 / 4.83），正文对比 ≥4.5；K8 三页色彩不回退（首页 208.9/0.186/0.223 · 档口 216.8/0.159/0.283 · 我的 220.2/0.244/0.345）。
+- **客服 D-04/05/09/10/11/12/19**：动作芯片带 `nav` 直接路由（退货申请 / 会员 / 工单 / 店铺 / 售后 / 神券）；推荐用真实菜品名+价、类目中文（不再泄漏 `FOOD`）；ETA 用店铺真实 `etaMinutes`；会员估算用真实订单数；fee 用订单/购物车真实费用；工单号与 `ticketStore` 当日序号同步；去掉重复商家名/重复门槛文案。
+- **P2**：`useRequest` 支持 getter `defaultParams`（同路由改参自动刷新，shop/order-detail/return/checkout/review/useDeliveryTrack）；会员开通加确认弹层 + 权益区标价（¥30 三处）；评价按店轮换（均分=店头 rating、条数随店变化）；金刚区「全部」→ `search?scope=all`（不带 keyword，展示 56 家）；便利店 tags 去重 ≤6；订单/结算配送窗改为当前时刻动态窗（`/delivery-slots`、`/quotes`、`/orders`、详情/跟踪同源）；购物车弹层补商品图；`vite assetsInlineLimit=1024` 保证 `gen-*` 不内联 data URI；首页列表每档 +8（16→24→…→56，≥6 档）。
+
+
+### v6 Round 2（QA R1 修复）
+
+- **K4**：新增 4 张水果图（`gen-fruit-mango/berry/watermelon/box.webp`，共 **33 张** gen 图，合计 ≈326KB）；水果 5 家池 → 6 key（唯一图 ≥3、相邻不同图、单图上限全过）；`gen-breakfast`/`gen-salad` 由快餐店「晨光早餐套餐」「鸡胸肉轻食沙拉」命中。
+- **K6**：猜你喜欢卡内新增 `+` 加购按钮（`.guess-like__add`，直接 `cart.add`，不跳店；单规格取默认 SKU，多规格取引擎最低价可售 SKU）。
+- **K12**：我的页列表改为 12 条轻量行（12/12 入口仍可达，3 个 sheet 支持 Esc 关闭）；首屏可见元素 90 vs v5 173 = **52.0%**（≤60%）；全页 DOM 190 vs 295 = **−35.6%**（≤−25%）。
+- **K17**：`--van-button-primary-background: var(--app-grad-cta)` 全站主 CTA 渐变 100%；DishItem / 秒杀卡 / 我的页行等补柔和渐变（probe 口径 45/45 = 100%）；`--app-color-text-3` 压深为 `#687080`（白底 4.98 / 暖底 4.58）、`--app-color-price` 压深为 `#cf2a1f`（5.24 / 4.83），正文对比 ≥4.5；K8 三页色彩不回退（首页 208.9/0.186/0.223 · 档口 216.8/0.159/0.283 · 我的 220.2/0.244/0.345）。
+- **客服 D-04/05/09/10/11/12/19**：动作芯片带 `nav` 直接路由（退货申请 / 会员 / 工单 / 店铺 / 售后 / 神券）；推荐用真实菜品名+价、类目中文（不再泄漏 `FOOD`）；ETA 用店铺真实 `etaMinutes`；会员估算用真实订单数；fee 用订单/购物车真实费用；工单号与 `ticketStore` 当日序号同步；去掉重复商家名/重复门槛文案。
+- **P2**：`useRequest` 支持 getter `defaultParams`（同路由改参自动刷新，shop/order-detail/return/checkout/review/useDeliveryTrack）；会员开通加确认弹层 + 权益区标价（¥30 三处）；评价按店轮换（均分=店头 rating、条数随店变化）；金刚区「全部」→ `search?scope=all`（不带 keyword，展示 56 家）；便利店 tags 去重 ≤6；订单/结算配送窗改为当前时刻动态窗（`/delivery-slots`、`/quotes`、`/orders`、详情/跟踪同源）；购物车弹层补商品图；`vite assetsInlineLimit=1024` 保证 `gen-*` 不内联 data URI；首页列表每档 +8（16→24→…→56，≥6 档）。
+
+
+### v6 Round 3（QA R2 修复 · N-01..N-05）
+
+- **N-01 金额守恒（P0）**：`settle` 三处 `doQuote()` 全部改传 `buildQuoteParams()`（含「重新计价」按钮不再把事件当参数）；`useOrderSubmit.doQuote` 必填参数 + 运行时兜底；`handlers /quotes` 缺 `items` 或未知 `skuId` 返回 4xx（不再回落默认 sku3 / 200 分）；订单详情改回显报价快照商品/单价/金额（照烧鸡腿饭 ¥24.30 → 小计 24.30、合计/收银台/详情 27.30、经验 +273）；演示券 4 门槛调为满 25 减 3（24.30 不自动抵扣）。
+- **N-02 真实推荐 SKU**：`RECOMMEND_CANDIDATES` 8 项全部换成 seed 真实 SKU（skuId/价格/店名与 seed 一致）；猜你喜欢补位卡改为实时拉取店铺菜单的真实在售商品（不再合成 90000+ 假 SKU）；单测 + E2E 断言 sku 存在于 seed 且加购价=卡面价。
+- **N-03 客服终态文案**：已送达/已取消/已终止订单不再输出「预计…送到」，改为「已送达（HH:mm 送达）」/已取消；催单与改地址对终态订单给出替代说明。
+- **N-04 我的页补回入口**：新增消息中心 / 邀请有奖 / 晒单广场 3 行（共 15 入口），K12 指标维持 首屏 52%（≤60%）、DOM 196/295=−33.6%。
+- **N-05 分页**：`PAGE_SIZE` 恢复 **10**；末段不足一页分两步收敛（观测序列 20→30→40→50→53→56，≥6 档、末页 56 + 「没有更多了」）。
+- 另修 D-15 残留：既有店 2 tags 收敛为 6。
+
+
+### v6 Round 3（QA R2 修复 · N-01..N-05）
+
+- **N-01 金额守恒（P0）**：`settle` 三处 `doQuote()` 全部改传 `buildQuoteParams()`（含「重新计价」按钮不再把事件当参数）；`useOrderSubmit.doQuote` 必填参数 + 运行时兜底；`handlers /quotes` 缺 `items` 或未知 `skuId` 返回 4xx（不再回落默认 sku3 / 200 分）；订单详情改回显报价快照商品/单价/金额（照烧鸡腿饭 ¥24.30 → 小计 24.30、合计/收银台/详情 27.30、经验 +273）；演示券 4 门槛调为满 25 减 3（24.30 不自动抵扣）。
+- **N-02 真实推荐 SKU**：`RECOMMEND_CANDIDATES` 8 项全部换成 seed 真实 SKU（skuId/价格/店名与 seed 一致）；猜你喜欢补位卡改为实时拉取店铺菜单的真实在售商品（不再合成 90000+ 假 SKU）；单测 + E2E 断言 sku 存在于 seed 且加购价=卡面价。
+- **N-03 客服终态文案**：已送达/已取消/已终止订单不再输出「预计…送到」，改为「已送达（HH:mm 送达）」/已取消；催单与改地址对终态订单给出替代说明。
+- **N-04 我的页补回入口**：新增消息中心 / 邀请有奖 / 晒单广场 3 行（共 15 入口），K12 指标维持 首屏 52%（≤60%）、DOM 196/295=−33.6%。
+- **N-05 分页**：`PAGE_SIZE` 恢复 **10**；末段不足一页分两步收敛（观测序列 20→30→40→50→53→56，≥6 档、末页 56 + 「没有更多了」）。
+- 另修 D-15 残留：既有店 2 tags 收敛为 6。

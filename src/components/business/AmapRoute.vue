@@ -1,11 +1,11 @@
 <template>
   <!-- 三级降级（四期任务一）：高德 JS API（Key 预留）→ Leaflet+国内瓦片（高德栅格 GCJ-02 主源 / OSM 备用）
        → 瓦片双源累计失败 → SVG 示意图（RouteMap），绝不白屏 -->
-  <div v-if="mode === 'leaflet'" ref="mapEl" class="amap-route__container" />
+  <div v-if="engine === 'leaflet'" ref="mapEl" class="amap-route__container" />
 
   <!-- 第三级：SVG 模拟地图（瓦片失败兜底） -->
   <RouteMap
-    v-else-if="mode === 'fallback'"
+    v-else-if="engine === 'fallback'"
     :point="point"
     :stale="stale"
     :distance-text="distanceText"
@@ -69,6 +69,10 @@ interface Props {
   startLngLat?: LngLat | null
   /** 路线终点（交付点）经纬度 */
   endLngLat?: LngLat | null
+  /** v6：场景（track 原行为；shop 仅商家 marker；order 商家→交付点 + 可选骑手） */
+  mode?: 'order' | 'shop' | 'track'
+  /** v6：是否绘制骑手 marker（有骑手任务时） */
+  showRider?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -81,6 +85,8 @@ const props = withDefaults(defineProps<Props>(), {
   riderLngLat: null,
   startLngLat: null,
   endLngLat: null,
+  mode: 'track',
+  showRider: true,
 })
 
 const emit = defineEmits<{
@@ -91,7 +97,7 @@ const emit = defineEmits<{
 const { isFallback: amapFallback } = useAmap()
 
 /** 地图模式：leaflet（零 Key 真地图）/ fallback（SVG）/ amap（高德 Key 就绪） */
-const mode = ref<'leaflet' | 'fallback' | 'amap'>(amapFallback.value ? 'leaflet' : 'amap')
+const engine = ref<'leaflet' | 'fallback' | 'amap'>(amapFallback.value ? 'leaflet' : 'amap')
 const mapEl = ref<HTMLElement | null>(null)
 
 let map: L.Map | null = null
@@ -148,7 +154,7 @@ function endIconOf(color: string): L.DivIcon {
 function riderIconOf(color: string, isStale: boolean): L.DivIcon {
   const fill = isStale ? '#9aa0a6' : color
   return requireLeaflet().divIcon({
-    className: 'amap-route__icon amap-route__icon--rider',
+    className: 'amap-route__icon amap-route__icon--rider rider-marker',
     html: `<svg viewBox="0 0 32 32" width="32" height="32">
       <circle class="amap-route__pulse" cx="16" cy="16" r="14" fill="none" stroke="${fill}" stroke-width="2" opacity="0.5"/>
       <circle cx="16" cy="16" r="8" fill="${fill}" stroke="#fff" stroke-width="2.5"/></svg>`,
@@ -231,8 +237,8 @@ function renderLayers(): void {
       { color: primaryColor, weight: 2, dashArray: '6 6', opacity: 0.7 },
     ).addTo(map)
   }
-  // 骑手 marker：sharing 且有坐标才显示
-  const rider = props.sharing ? projectOf(props.riderLngLat) : null
+  // 骑手 marker：sharing 且有坐标且允许显示才画
+  const rider = props.showRider && props.sharing ? projectOf(props.riderLngLat) : null
   if (rider) {
     riderMarker = LM.marker([rider.lat, rider.lng], {
       icon: riderIconOf(priceColor, props.stale),
@@ -241,7 +247,10 @@ function renderLayers(): void {
     bounds.push([rider.lat, rider.lng])
     currentRiderPos = rider
   }
-  if (bounds.length > 0) {
+  if (start && !end) {
+    // 单点场景（档口「商家位置」小地图）：居中放大，不 fitBounds 抖动
+    map.setView([start.lat, start.lng], 15)
+  } else if (bounds.length > 0) {
     map.fitBounds(LM.latLngBounds(bounds), { padding: [36, 36] })
   }
 }
@@ -252,7 +261,7 @@ function switchTileSource(): void {
   tileLayer = null
   tileLayer = buildTileLayer()
   if (!tileLayer) {
-    mode.value = 'fallback'
+    engine.value = 'fallback'
     destroyLeaflet()
     return
   }
@@ -267,7 +276,7 @@ function onTileError(): void {
   tileState.value = next
   if (shouldFallbackToSvg(next)) {
     // 双源均失败 → 降级 SVG 示意图（绝不白屏）
-    mode.value = 'fallback'
+    engine.value = 'fallback'
     destroyLeaflet()
     return
   }
@@ -295,20 +304,20 @@ async function mountLeaflet(): Promise<void> {
     // 运行时引用（值用法）统一走模块级 LM：`import type L` 只给类型，不能当值用
     LM = mod.default as unknown as LeafletModule
     if (!LM) {
-      mode.value = 'fallback'
+      engine.value = 'fallback'
       return
     }
 
     const el = mapEl.value
     if (!el) {
-      mode.value = 'fallback'
+      engine.value = 'fallback'
       return
     }
 
     map = LM.map(el, { zoomControl: false, attributionControl: false })
     tileLayer = buildTileLayer()
     if (!tileLayer) {
-      mode.value = 'fallback'
+      engine.value = 'fallback'
       destroyLeaflet()
       return
     }
@@ -319,7 +328,7 @@ async function mountLeaflet(): Promise<void> {
   } catch (e) {
     // 异步加载失败（离线/网络受限）→ SVG 兜底（可观测告警，便于定位降级原因）
     console.warn('[map] leaflet fallback:', e)
-    mode.value = 'fallback'
+    engine.value = 'fallback'
   }
 }
 
@@ -347,8 +356,8 @@ function animateRiderTo(target: LngLat): void {
 watch(
   () => props.riderLngLat,
   (geo) => {
-    if (mode.value !== 'leaflet' || !map || !LM) return
-    if (!props.sharing || !geo) {
+    if (engine.value !== 'leaflet' || !map || !LM) return
+    if (!props.sharing || !geo || !props.showRider) {
       // 停止共享/坐标缺失：移除骑手 marker
       riderMarker?.remove()
       riderMarker = null
@@ -382,7 +391,7 @@ watch(
 )
 
 onMounted(() => {
-  if (mode.value === 'leaflet') void mountLeaflet()
+  if (engine.value === 'leaflet') void mountLeaflet()
 })
 
 onUnmounted(() => {

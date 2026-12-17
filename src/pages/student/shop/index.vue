@@ -6,7 +6,7 @@
     <div v-if="menu" class="menu-page__shop">
       <!-- v5：头图 16:9 + 主色渐变遮罩（遮罩压住图底，店名/评分卡上浮） -->
       <div class="menu-page__hero">
-        <AppImage :src="menu.shop.imageUrl ?? undefined" :alt="menu.shop.name">
+        <AppImage :src="heroImage" :alt="menu.shop.name">
           <template #fallback>
             <div class="menu-page__hero-fallback" />
           </template>
@@ -16,6 +16,7 @@
       <div class="menu-page__shop-body">
       <div class="menu-page__shop-name-row">
         <span class="menu-page__shop-name app-ellipsis">{{ menu.shop.name }}</span>
+        <span v-if="menu.shop.supports7DayReturn" class="menu-page__return-tag">7天无理由</span>
         <span v-if="shopPromotionText" class="menu-page__promotion">{{ shopPromotionText }}</span>
       </div>
       <div class="menu-page__shop-meta">
@@ -47,7 +48,7 @@
         :scrollable="false"
         wrapable
         :text="menu.shop.announcement ?? '欢迎光临～出餐高峰期请耐心等候'"
-        background="var(--app-color-primary-soft)"
+        background="#ffe0c4"
         color="var(--app-color-primary-deep)"
         class="menu-page__notice"
       />
@@ -99,6 +100,17 @@
       </aside>
 
       <main ref="listEl" class="menu-page__list" @scroll="onScroll">
+        <!-- v6 K7：商家位置小地图卡（可点开大图；随菜单一起滚动，列表区留足视口） -->
+        <div v-if="menu" class="menu-page__map-wrap">
+          <MapCard
+            title="商家位置"
+            :subtitle="`${menu.shop.kind ?? '档口'} · 出餐后骑手到店取餐`"
+            :address="`校园内 · ${menu.shop.name}`"
+            :height="264"
+            mode="shop"
+            :start-lng-lat="shopLngLat"
+          />
+        </div>
         <section
           v-for="g in groups"
           :key="g.category"
@@ -196,11 +208,13 @@ import {
   DishItem,
   EmptyState,
   LoadingSkeleton,
+  MapCard,
   MenuSkuPopup,
   Money,
   ReviewPanel,
   ShopSearchBar,
 } from '@/components'
+import { resolveDishImage, resolveShopCoverOf } from '@/constants/dishImage'
 import type { ShopProduct, ShopSku, SkuGroup, Topping } from '@/types/browse'
 import type { ProductSearchItem } from '@/types/search'
 
@@ -254,11 +268,26 @@ const activeTab = ref(0)
 
 // ---------- 菜单数据 ----------
 const { data: menu, loading, error, refresh } = useRequest(getShopMenu, {
-  defaultParams: [shopId.value],
+  defaultParams: () => [shopId.value],
   refreshDeps: [shopId],
 })
 
 const shopName = computed(() => menu.value?.shop.name ?? '档口')
+
+/** v6：档口头图（既有店 image_url；新店走本地品类图） */
+const heroImage = computed<string>(() => {
+  const shop = menu.value?.shop
+  if (!shop) return ''
+  return resolveShopCoverOf(shop.kind, shop.id, shop.imageUrl ?? null)
+})
+
+/** v6：商家坐标（小地图数据源；坐标无效 → null 走无位置降级卡） */
+const shopLngLat = computed(() => {
+  const shop = menu.value?.shop
+  if (!shop || shop.lng == null || shop.lat == null) return null
+  if (!Number.isFinite(shop.lng) || !Number.isFinite(shop.lat)) return null
+  return { lng: shop.lng, lat: shop.lat }
+})
 
 // ---------- 足迹埋点（三期批次 A：进店记录；store 内部 30s 去重 + 上限截断） ----------
 watch(menu, (menuData) => {
@@ -356,12 +385,9 @@ function sellableOf(entry: GroupEntry): number {
   return Math.max(0, ...entry.skus.map((s) => (s.status === 'ON' ? s.sellable : 0)))
 }
 
-/** 菜品图：优先取代表规格的 imageUrl（Unsplash 美食图），无则走 AppImage 插画兜底 */
+/** 菜品图（v6 D-03）：按菜名关键词解析本地品类图（gen-*），不再使用后端 image_url */
 function imageOf(entry: GroupEntry): string | undefined {
-  const onSale = entry.skus.filter((s) => s.status === 'ON' && s.sellable > 0)
-  const pool = onSale.length > 0 ? onSale : entry.skus
-  const withImage = pool.find((s) => s.imageUrl)
-  return withImage?.imageUrl ?? undefined
+  return resolveDishImage(entry.product.name, menu.value?.shop.kind ?? null)
 }
 
 // ---------- 加购（登录拦截 + 跨店冲突处理 + 飞入动画） ----------
@@ -475,6 +501,9 @@ interface SkuTarget {
 const skuPopupShow = ref(false)
 const skuTarget = ref<SkuTarget | null>(null)
 
+/** 购物车弹层开关（v6 R2：显式声明，修复模板写入非响应式导致弹层不打开） */
+const cartPopupShow = ref(false)
+
 /** 分组数据：优先取 menu.skuGroups（后端未来扩展）；缺失时降级单组「规格」 */
 function groupsOf(entry: GroupEntry): SkuGroup[] {
   const fromMenu = (menu.value?.skuGroups ?? []).filter((g) =>
@@ -563,13 +592,22 @@ function setGroupRef(el: unknown): void {
   if (el instanceof HTMLElement && !groupEls.value.includes(el)) groupEls.value.push(el)
 }
 
+/** v6 R-03：点击滚动后短暂锁定 active（避免平滑滚动期间被滚动监听抢回） */
+let scrollLock = false
+let scrollLockTimer: ReturnType<typeof setTimeout> | null = null
+
 function onScroll(): void {
   const el = listEl.value
   if (!el) return
+  if (scrollLock) return
+  const containerTop = el.getBoundingClientRect().top
   let current = groups.value[0]?.category ?? ''
   for (const g of groups.value) {
     const section = groupEls.value.find((s) => s.dataset.cat === g.category)
-    if (section && section.offsetTop - el.scrollTop <= 120) current = g.category
+    if (!section) continue
+    // 相对滚动容器顶部计算（getBoundingClientRect，不再用 offsetTop）
+    const offset = section.getBoundingClientRect().top - containerTop
+    if (offset <= 120) current = g.category
   }
   activeCategory.value = current
 }
@@ -578,7 +616,18 @@ function scrollToGroup(g: Group): void {
   const el = listEl.value
   const section = groupEls.value.find((s) => s.dataset.cat === g.category)
   if (!el || !section) return
-  el.scrollTo({ top: section.offsetTop - 4, behavior: 'smooth' })
+  // 乐观置 active（≤200ms 反馈）
+  activeCategory.value = g.category
+  scrollLock = true
+  if (scrollLockTimer) clearTimeout(scrollLockTimer)
+  scrollLockTimer = setTimeout(() => {
+    scrollLock = false
+    scrollLockTimer = null
+  }, 700)
+  // 目标分组头相对滚动容器顶部的偏移 = rect 差值 + 当前滚动量（偏差 ≤8px）
+  const delta =
+    section.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+  el.scrollTo({ top: Math.max(0, delta), behavior: 'smooth' })
 }
 
 /** 分类角标：该组商品在购物车中的总数量 */
@@ -613,8 +662,8 @@ onBeforeUnmount(() => {
 .menu-page {
   &__hero {
     position: relative;
-    aspect-ratio: 16 / 9;
-    margin: 0 var(--app-space-3) var(--app-space-2);
+    height: 128px;
+    margin: 0 var(--app-space-3) var(--app-space-1);
     border-radius: var(--app-radius-xl);
     overflow: hidden;
     background: var(--app-gradient-primary);
@@ -645,11 +694,12 @@ onBeforeUnmount(() => {
     margin-top: -14px;
     padding: var(--app-space-3) var(--app-space-4) 0;
     border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
-    background: var(--app-color-bg-card);
+    background: linear-gradient(180deg, #ffc08f 0%, #ffd4b0 55%, #ffead6 100%);
   }
 
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   flex-direction: column;
   background: var(--app-color-bg-page);
 
@@ -672,6 +722,20 @@ onBeforeUnmount(() => {
     color: var(--app-color-text-1);
     font-size: var(--app-font-xl);
     font-weight: var(--app-font-weight-bold);
+  }
+
+  &__map-wrap {
+    padding: var(--app-space-2) var(--app-space-2) var(--app-space-1);
+  }
+
+  &__return-tag {
+    flex-shrink: 0;
+    margin-right: var(--app-space-1);
+    padding: 2px 8px;
+    border-radius: var(--app-radius-sm);
+    color: var(--app-color-primary-deep);
+    font-size: var(--app-font-xs);
+    background: var(--app-color-primary-soft);
   }
 
   &__promotion {
@@ -734,7 +798,7 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
     width: 84px;
     overflow-y: auto;
-    background: var(--app-color-bg-page);
+    background: var(--app-grad-page);
     padding-bottom: 140px; // 预留底栏空间
   }
 
@@ -765,8 +829,12 @@ onBeforeUnmount(() => {
     position: relative;
     flex: 1;
     overflow-y: auto;
+
+    // 滚动定位留白：scrollIntoView 时把菜品行抬离底部固定条（购物车条/拼单入口）
+    scroll-padding-bottom: 220px;
+    scroll-padding-top: 48px;
     padding-bottom: 180px; // 预留购物车条 + 悬浮拼单入口高度（D-05）
-    background: var(--app-color-bg-card);
+    background: linear-gradient(180deg, #ffc08f 0%, #ffdcbd 300px, #fff3e6 100%);
     box-sizing: border-box;
   }
 
@@ -780,7 +848,7 @@ onBeforeUnmount(() => {
     color: var(--app-color-text-1);
     font-size: var(--app-font-md);
     font-weight: var(--app-font-weight-bold);
-    background: var(--app-color-bg-card);
+    background: var(--app-grad-card);
   }
 
   &__list-bottom {

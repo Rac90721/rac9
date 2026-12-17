@@ -45,3 +45,5 @@ export { default as StationBoard } from './business/StationBoard.vue'
 export { default as PayBreakdownCard } from './business/PayBreakdownCard.vue'
 export { default as PromiseCard } from './business/PromiseCard.vue'
 export { default as TicketTimeline } from './business/TicketTimeline.vue'
+// ── v6 新增 ──
+export { default as MapCard } from './business/MapCard.vue'
