@@ -185,3 +185,32 @@ pnpm build            # 生产构建（含类型检查）
 - 真实联调：后端 8080 + `.env.development` 置 `VITE_DEV_MOCK=false`；构建版 `pnpm build:real` → `dist-real/`（gitignore，不上传）
 - 3 分钟答辩脚本：见 [`docs/3分钟答辩演示脚本.md`](../docs/3分钟答辩演示脚本.md)
 - 完整契约与降级说明见 [`docs/前端数据字典.md`](../docs/前端数据字典.md)。
+
+
+---
+
+## 🎉 v6.0.0 · 增量：真实 · 点得动 · 留得住
+
+- 版本：`rac9 v6.0.0`（我的页底部可见）。分支 `feat/v6`。
+- **图物对应**：29 张品类图（`src/assets/images/dishes/gen-*.webp`，来源主理人 ImageGen `v6-assets-gen/dish-*.png`，
+  `scripts/build-assets-v6.py` 288×288 q64 压缩，合计 ≈286KB）；`constants/dishImage.ts` 按 **菜名关键词有序命中 → 类目默认**
+  解析本地图（`resolveDishImage(name, kind)`），全站菜品卡 / 猜你喜欢 / 搜索商品卡统一走该函数（不再使用 `dish-3/4/5`、`guess-*`）。
+- **数据规模**：56 家店 × 15–18 品（全量 ≥840 SKU），运行时确定性生成（`tests/e2e/mock/seed-v6.ts`，`mulberry32(20261217)`，
+  不落字面量、同 seed 同结果）；既有 3 店（id 1/2/3）店名 / 既有 SKU / 价格保持不变；新店 id 101–153；
+  类目价格带见 `constants/v6-price-band.ts`（2025-12 调研行情，生成与校验共用）。
+- **点得动**：金刚区 8 项 + 全部均出店（`keyword` + `kind` 叠加过滤）；猜你喜欢常显介绍 + ≥6 卡带理由；
+  档口侧边栏 6 分组 `getBoundingClientRect` 相对滚动定位 + 滚动高亮同步；评价标签 button 可点筛选 / 取消 / 复位；
+  底栏 5 项（首页 / 拼单 / 神券 / 订单 / 我的）新增 `/student/group` 拼单主页；地图三处（订单详情常显 / 档口商家位置 / 跟踪页）。
+- **留得住**：等级体系 LV1–LV6（`utils/level.ts` + `store/level.ts`，`rac9-level-v1`；每消费 1 元 = 10 经验；
+  支付成功提示「本单实付 ¥16.00，+160 经验 · 当前 LV1（160/200）」）；7 天无理由退货（仅便利店 RETAIL 已签收 ≤7 天：
+  申请页 → 退货地址卡「校园便利店退货仓 · 东区物流中心 3 号仓」→ 5 节点时间轴 + 模拟推进/催办/撤销，
+  `rac9-returns-v1`；食品类给替代文案转售后）；智能客服 12 意图 reducer（`utils/cs-bot.ts`，回复引用真实订单号/¥/分钟/HH:mm，
+  退款 3 轮选单→选原因→工单号，催单 5 分钟冷却，兜底转人工）。
+- **视觉**：柔和渐变 Token（`--app-grad-page/card/hero`，三主题各一套；`themeCssVarsOf` 追加 3 渐变变量）；
+  我的页重构 4 区块（身份卡 / 资产 4 格 / 会员·等级卡 / 分组列表），头图跟随主题；会员 **¥30/月**（`PLAN.priceCents = 3000`）。
+- **v6 演示级清单（本地 localStorage / 内存，非后端持久化）**：
+  1. 等级经验 `rac9-level-v1`（设置页可「重置演示数据」）
+  2. 退货记录 `rac9-returns-v1`（退款为状态机 + 本地流水，无真实资金流）
+  3. 智能客服会话（页面内存 + `campus_delivery_chat` 历史）
+  4. 预置历史单 920（RETAIL 已签收 2 天）/ 921（FOOD 已签收 1 天）用于退货准入演示
+  5. `/shops` 分页为简化契约：`GET /shops` 仍返回 `Shop[]`，前端 slice 分页（pageSize=10，共 6 页）

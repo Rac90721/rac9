@@ -1,1 +1,0 @@
-import{aI as a,D as d,E as t,aJ as n,aa as u}from"./index-DwxQ-Xhx.js";function c(s){return d(t.ADDRESSES,void 0,s)}function f(s,e){return u(t.ADDRESSES,s,e)}function o(s,e,r){return a(t.addressItem(s),e,r)}function A(s,e){return n(t.addressItem(s),e)}async function D(s){return o(s,{isDefault:!0})}export{f as c,A as d,c as g,D as s,o as u};
