@@ -58,6 +58,9 @@ const route = useRoute()
 const router = useRouter()
 const ticketStore = useTicketStore()
 
+/** 当前展示的工单 id（**存 id 而非对象**：催办会替换 store 里的对象，需重新取值才能响应式） */
+const activeId = ref('')
+
 /** 工单 id（路由参数；空则按 query.orderId 聚合） */
 const ticketId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''))
 /** 订单 id（query.orderId，可选） */
@@ -67,20 +70,23 @@ const orderId = computed(() => {
   return Number.isFinite(parsed) ? parsed : 0
 })
 
-const ticket = ref<Ticket | null>(null)
+/** 工单（响应式来自 store，催办/新增都会即时反映） */
+const ticket = computed<Ticket | null>(() => (activeId.value ? ticketStore.byId(activeId.value) : null))
 
-/** 取工单：id 直查 → 按订单聚合 → 无则 null */
+/** 取工单：id 直查 → 按订单聚合 → 无则空 */
 function loadTicket(): void {
-  if (ticketId.value) {
-    ticket.value = ticketStore.byId(ticketId.value)
-    if (ticket.value) return
+  if (ticketId.value && ticketStore.byId(ticketId.value)) {
+    activeId.value = ticketId.value
+    return
   }
   if (orderId.value > 0) {
     const list = ticketStore.listOf(orderId.value)
-    ticket.value = list[0] ?? null
-    if (ticket.value) return
+    if (list.length > 0) {
+      activeId.value = list[0].id
+      return
+    }
   }
-  ticket.value = null
+  activeId.value = ''
 }
 
 /** 无工单时按订单新建一笔（详情页入口保证进来就能看到时间轴） */
@@ -90,7 +96,7 @@ function createFromQuery(): void {
     type: '订单咨询',
     reason: '订单相关问题咨询',
   })
-  ticket.value = created
+  activeId.value = created.id
   void router.replace(`/student/support-ticket/${created.id}`)
 }
 

@@ -289,6 +289,7 @@ async function onSearchSubmit(): Promise<void> {
 /** 记录历史 + 触发结果查询（商家 + 商品双端） */
 async function commitSearch(word: string): Promise<void> {
   submittedWord.value = word
+  suggestOpen.value = false
   history.value = addSearchHistory(history.value, word)
   writeSearchHistory(history.value)
   historyStore.recordSearch(word) // 三期批次 A：统一历史管理镜像（原搜索页历史不动）
@@ -331,12 +332,16 @@ const guessCards = computed(() => guessFoodOf(GUESS_LIKE_ITEMS, 3))
 
 // ---------- v5 N6：输入联想（≤5 条，250ms 防抖 + 本地热词/名称包含匹配） ----------
 const suggestWord = ref('')
+/** 联想面板开关：输入即开、提交/点选即关（避免与自动搜索的 300ms 防抖互相打架） */
+const suggestOpen = ref(false)
 const syncSuggestWord = useDebounceFn((word: string) => {
   suggestWord.value = word
 }, 250)
 
 watch(keyword, (value) => {
-  void syncSuggestWord(value.trim())
+  const word = value.trim()
+  suggestOpen.value = word !== ''
+  void syncSuggestWord(word)
 })
 
 const suggestions = computed<string[]>(() => {
@@ -347,9 +352,7 @@ const suggestions = computed<string[]>(() => {
   return suggestOf(suggestWord.value, pool, 5)
 })
 
-const suggestVisible = computed(
-  () => suggestWord.value !== '' && suggestWord.value !== submittedWord.value && suggestions.value.length > 0,
-)
+const suggestVisible = computed(() => suggestOpen.value && suggestions.value.length > 0)
 
 // ---------- 商家搜索（后端 keyword；防抖 500ms） ----------
 const activeTab = ref(0)
@@ -434,6 +437,19 @@ function onPickProduct(item: ProductSearchItem): void {
 function goBack(): void {
   void router.back()
 }
+
+// 路由复用（同页换关键词，如首页金刚区再次跳搜索）：按 query 重新搜索
+watch(
+  () => route.query.keyword,
+  (value) => {
+    if (typeof value !== 'string') return
+    const word = value.trim()
+    if (!word || word === submittedWord.value) return
+    keyword.value = word
+    activeTab.value = 0
+    void commitSearch(word)
+  },
+)
 
 onMounted(() => {
   // 外部入口带词（金刚区/搜索框跳转）：直接搜索
