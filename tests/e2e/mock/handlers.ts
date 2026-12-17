@@ -6,7 +6,8 @@
  */
 import dayjs from 'dayjs'
 import { BANNER_IMAGES, DISH_IMAGES, REVIEW_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
-import { matchShopKeyword } from '../../../src/utils/shop-search'
+import { resolveDishImage } from '../../../src/constants/dishImage'
+import { KIND_ALIASES, matchShopKeyword } from '../../../src/utils/shop-search'
 import { getV6Shop, getV6Shops, type V6Shop } from './seed-v6'
 
 /** 商品搜索种子（批次 1：/search/products 与店内搜索共用，对齐菜单域商品） */
@@ -20,14 +21,47 @@ const SEARCH_PRODUCT_SEEDS = [
   { sku_id: 71, sku_name: '标准份', product_id: 8, product_name: '香辣炸鸡', price_cents: 1800, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 18, status: 'ON', image_url: DISH_IMAGES[3] },
 ]
 
-/** 评价种子（v6 R2 D-13：按店轮流 — 用户/正文/评分/点赞随 shopId 变化，标签集合固定 2/2/2/2/1） */
+/**
+ * 评价种子（v7：按该店「现有商品」生成 —— 每条评价引用的菜品必 ∈ 本店菜单）。
+ * - 菜名来源：shopProductNames(shopId) = getV6Shop(shopId).products（与 /shops/{id}/menu 同源）；
+ * - 3 条正文分别引用本店 3 个不同在售商品（主推销位优先从菜单前 5 个里取），杜绝「奶茶店评价出现黄焖鸡」；
+ * - 标签槽位固定：槽 0 = 味道赞/分量足/性价比高；槽 1 = 味道赞/送餐快/包装好；槽 2 = 分量足/送餐快/包装好
+ *   （标签计数仍 2/2/2/2/1，K9 筛选口径不变）；评分/均分/总数口径保持 v6（avg_rating = 店头 rating）。
+ */
 const REVIEW_USERS = ['干饭人小王', '图书馆常驻选手', '匿名用户', '夜宵搭子阿哲', '三食堂常客', '篮球场小李', '实验室小陈']
-const REVIEW_DISHES = ['宫保鸡丁饭', '黄焖鸡米饭', '珍珠奶茶', '麻辣烫', '兰州牛肉面', '脆皮炸鸡', '卤肉饭']
+/** 未知店兜底（不指向任何真实店的菜品，避免跨店错配） */
+const REVIEW_FALLBACK_DISHES = ['招牌套餐', '招牌小食', '招牌饮品']
+
+/** 本店菜单商品名（/shops/{id}/menu 与 /shops/{id}/reviews 的共享数据源：getV6Shop(shopId).products） */
+export function shopProductNames(shopId: number): string[] {
+  const shop = getV6Shop(shopId)
+  return shop ? shop.products.map((p) => p.name) : []
+}
+
 function reviewSeedsOf(shopId: number) {
   const base = dayjs()
-  const pick = (list: string[], offset: number): string => list[(shopId + offset) % list.length]!
+  const names = shopProductNames(shopId)
+  const menu = names.length > 0 ? names : REVIEW_FALLBACK_DISHES
+  const pick = (list: string[], offset: number): string => list[Math.abs(shopId + offset) % list.length]!
+  // 3 条评价各取一个本店商品：槽 0 主推销位限定菜单前 5 个（更贴近「招牌」），槽 1/2 全菜单轮转；尽量不重复
+  const used: string[] = []
+  const takeDish = (seed: number, limit: number): string => {
+    const pool = menu.slice(0, Math.min(Math.max(limit, 1), menu.length))
+    for (let k = 0; k < pool.length; k++) {
+      const candidate = pool[(seed + k) % pool.length]!
+      if (!used.includes(candidate)) {
+        used.push(candidate)
+        return candidate
+      }
+    }
+    const fallback = pool[seed % pool.length]!
+    used.push(fallback)
+    return fallback
+  }
+  const dishes = [takeDish(shopId, 5), takeDish(shopId + 1, menu.length), takeDish(shopId + 2, menu.length)] as const
+  const shopKind = getV6Shop(shopId)?.kind ?? null
   const mk = (i: number) => {
-    const dish = pick(REVIEW_DISHES, i)
+    const dish = dishes[i]!
     const user = i === 2 && shopId % 2 === 0 ? '匿名用户' : pick(REVIEW_USERS, i)
     const fast = 15 + ((shopId + i) % 9)
     const imgStart = (shopId + i) % 3
@@ -37,12 +71,15 @@ function reviewSeedsOf(shopId: number) {
         user_id: user === '匿名用户' ? 0 : 100 + ((shopId + i) % 40),
         user_name: user,
         rating: i === 2 ? 3 + (shopId % 2) : 5,
-        content: `这家的${dish}真的很顶！分量足味道赞，微辣刚刚好，米饭也是热的（${shopId} 号店实测）。就是高峰期出餐慢了点，建议错峰下单。`,
+        dish,
+        // v7 R2 F-09：去掉内部编号尾巴，文案更像真实用户评价
+        content: `这家的${dish}真的很顶！分量足味道赞，回购好几次了。就是高峰期出餐慢了点，建议错峰下单。`,
         tags: ['味道赞', '分量足', '性价比高'],
         images: [
-          { id: 1, url: REVIEW_IMAGES[imgStart] },
-          { id: 2, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
-          { id: 3, url: REVIEW_IMAGES[(imgStart + 2) % REVIEW_IMAGES.length] },
+          // v7 R2 F-09：首图 = 该条 dish 对应的本地品类图 gen-*（图物对应）；其余仍晒图轮换
+          { id: 1, url: resolveDishImage(dish, shopKind) },
+          { id: 2, url: REVIEW_IMAGES[imgStart] },
+          { id: 3, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
         ],
         likes: 18 + ((shopId * 3 + i) % 20),
         created_at: base.subtract(2 + i, 'hour').toISOString(),
@@ -53,7 +90,8 @@ function reviewSeedsOf(shopId: number) {
         user_id: user === '匿名用户' ? 0 : 120 + ((shopId + i) % 40),
         user_name: user,
         rating: 5,
-        content: `送餐速度很快，从下单到送到楼下只用了 ${fast} 分钟。包装很用心，汤汁一点没洒。味道赞！`,
+        dish,
+        content: `送餐速度很快，从下单到送到楼下只用了 ${fast} 分钟。点的${dish}包装很用心，一点没洒。味道赞！`,
         tags: ['味道赞', '送餐快', '包装好'],
         images: [
           { id: 1, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
@@ -67,7 +105,8 @@ function reviewSeedsOf(shopId: number) {
         user_id: 0, // 匿名
         user_name: '匿名用户',
         rating: 3 + (shopId % 2),
-        content: `中规中矩吧，${dish}口味还行，配送费 2 块钱可以接受，就是打包盒有点软，不影响吃。`,
+        dish,
+        content: `中规中矩吧，${dish}口味还行，配送费 2 块钱可以接受，就是打包有点简陋，不影响。`,
         tags: ['分量足', '送餐快', '包装好'],
         images: [],
         likes: 2 + (shopId % 6),
@@ -75,7 +114,6 @@ function reviewSeedsOf(shopId: number) {
       },
     ][i]!
   }
-  // 固定槽位：槽 0 = 味道赞/分量足/性价比高；槽 1 = 味道赞/送餐快/包装好；槽 2 = 分量足/送餐快/包装好
   return [
     { ...mk(0), id: shopId * 1000 + 1 },
     { ...mk(1), id: shopId * 1000 + 2 },
@@ -332,6 +370,20 @@ function skuIndexOf(skuId: number) {
   return skuIndexCache.get(skuId) ?? null
 }
 
+/** v7 R2 F-06：类目词/同义词 → 商品池归属（商品搜索 Tab 不再对类目词恒 0） */
+const PRODUCT_CATEGORY_EXTRA: Record<string, string[]> = {
+  甜点: ['蛋糕', '慕斯', '提拉米苏', '瑞士卷', '吐司', '面包', '可颂', '贝果', '冰淇淋', '雪糕', '圣代', '甜筒'],
+  甜品: ['蛋糕', '慕斯', '提拉米苏', '瑞士卷', '吐司', '面包', '可颂', '贝果', '冰淇淋', '雪糕', '圣代', '甜筒'],
+}
+
+/** 商品是否命中类目词（8 类目 kind 或其口语别名；未命中返回 false，不存在的词仍 0 条） */
+function productMatchesCategory(shopId: number, productName: string, kw: string): boolean {
+  const kind = getV6Shop(shopId)?.kind ?? ''
+  if (kind && (kind.toLowerCase() === kw || (KIND_ALIASES[kind] ?? []).includes(kw))) return true
+  const extra = PRODUCT_CATEGORY_EXTRA[kw]
+  return !!extra && extra.some((word) => productName.includes(word))
+}
+
 /** 商品搜索全集：既有 SEARCH_PRODUCT_SEEDS + v6 生成目录（新品 id ≥1001） */
 function allSearchSeeds(): Array<Record<string, unknown>> {
   const extra: Array<Record<string, unknown>> = []
@@ -478,7 +530,20 @@ export function handle(
     const category = (query.category ?? '').trim()
     let list = shops
     if (kw && kw !== '全部') {
-      list = list.filter((s) => matchShopKeyword(s, kw, s.products.map((p) => p.name)))
+      const kwLower = kw.toLowerCase()
+      // v7 R2 F-02：相关性稳定排序（店名完全相等 > 前缀 > 包含 > 标签/类目/商品命中），同分保持原序
+      const rankOf = (s: V6Shop): number => {
+        const name = s.name.toLowerCase()
+        if (name === kwLower) return 4
+        if (name.startsWith(kwLower)) return 3
+        if (name.includes(kwLower)) return 2
+        return 1
+      }
+      list = list
+        .filter((s) => matchShopKeyword(s, kw, s.products.map((p) => p.name)))
+        .map((shop, index) => ({ shop, index, rank: rankOf(shop) }))
+        .sort((a, b) => b.rank - a.rank || a.index - b.index)
+        .map((entry) => entry.shop)
     }
     if (kind && kind !== '全部') {
       list = list.filter((s) => s.kind === kind)
@@ -615,11 +680,15 @@ export function handle(
     const kw = (query.keyword ?? '').trim().toLowerCase()
     if (!kw) return { items: [], next_cursor: null }
     const items = allSearchSeeds()
-      .filter(
-        (s) =>
-          String(s.product_name).toLowerCase().includes(kw) ||
-          String(s.sku_name).toLowerCase().includes(kw),
-      )
+      .filter((s) => {
+        const name = String(s.product_name)
+        return (
+          name.toLowerCase().includes(kw) ||
+          String(s.sku_name).toLowerCase().includes(kw) ||
+          // v7 R2 F-06：8 类目词/同义词 → 商品池归属（快餐/面食/奶茶/炸鸡/水果/零食/饮品/便利店 + 甜点等）
+          productMatchesCategory(Number(s.shop_id), name, kw)
+        )
+      })
       .slice(0, 60)
     return { items, next_cursor: null }
   }

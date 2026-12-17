@@ -3,6 +3,7 @@
  * 前端本地配置：后端暂无金刚区分类/Banner 接口，配置化便于后续切换为接口数据。
  * 网络图使用稳定种子图服务（picsum.photos），AppImage 加载失败自动走渐变插画兜底。
  */
+import { resolveDishArt } from '@/constants/dishImage'
 import { BANNER_IMAGES, unsplashUrl } from '@/constants/unsplash'
 import { withLocalFallback } from '@/utils/image'
 import type { FlashSaleItem, GuessLikeItem, HomeBannerItem, HomeCategory } from '@/types/home'
@@ -24,12 +25,21 @@ export function categoryKeywordOf(key: string): string {
   return HOME_CATEGORIES.find((c) => c.key === key)?.keyword ?? ''
 }
 
-/** 限时秒杀商品（批次 3：高质量真实图，倒计时到当日 24 点） */
+/**
+ * v7：秒杀配图与菜名同源（根治「宫保鸡丁饭 = 白米饭」类错图）。
+ * 本地 key 由菜名经 resolveDishArt 反查 → 必命中 dishes/gen-*（与菜品卡同一套映射）；
+ * unsplash 远程 URL 仅作本地素材缺失时的 fallback，正常构建下不发起外链请求。
+ */
+function flashImageUrl(name: string, remoteUrl: string): string {
+  return withLocalFallback(remoteUrl, [`dishes/gen-${resolveDishArt(name)}`])
+}
+
+/** 限时秒杀商品（批次 3：高质量真实图，倒计时到当日 24 点；v7 配图按菜名映射 gen-*） */
 export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
   {
     id: 1,
     name: '宫保鸡丁饭',
-    imageUrl: withLocalFallback(unsplashUrl('photo-1526318896980-cf78c088247c', 300, 240, 65), ['misc/flash-1']),
+    imageUrl: flashImageUrl('宫保鸡丁饭', unsplashUrl('photo-1526318896980-cf78c088247c', 300, 240, 65)),
     originalPriceCents: 1500,
     flashPriceCents: 990,
     totalStock: 200,
@@ -39,7 +49,7 @@ export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
   {
     id: 2,
     name: '珍珠奶茶（中杯）',
-    imageUrl: withLocalFallback(unsplashUrl('photo-1558857563-b371033873b8', 300, 240, 65), ['misc/flash-2']),
+    imageUrl: flashImageUrl('珍珠奶茶（中杯）', unsplashUrl('photo-1558857563-b371033873b8', 300, 240, 65)),
     originalPriceCents: 1200,
     flashPriceCents: 690,
     totalStock: 150,
@@ -49,17 +59,17 @@ export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
   {
     id: 3,
     name: '拉面套餐',
-    imageUrl: withLocalFallback(unsplashUrl('photo-1569718212165-3a8278d5f624', 300, 240, 65), ['misc/flash-3']),
+    imageUrl: flashImageUrl('拉面套餐', unsplashUrl('photo-1569718212165-3a8278d5f624', 300, 240, 65)),
     originalPriceCents: 1800,
     flashPriceCents: 1290,
     totalStock: 100,
-    soldCount: 100, // 售罄演示：置灰 + 防超卖提示
+    soldCount: 76, // v7 R2 F-08：初始可抢（原 100/100 一进来即「已抢光」，真实用户误以为活动结束；售罄逻辑仍由 utils/flash 覆盖）
     shopId: 2,
   },
   {
     id: 4,
     name: '汉堡薯条双人餐',
-    imageUrl: withLocalFallback(unsplashUrl('photo-1568901346375-23c9450c58cd', 300, 240, 65), ['misc/flash-4']),
+    imageUrl: flashImageUrl('汉堡薯条双人餐', unsplashUrl('photo-1568901346375-23c9450c58cd', 300, 240, 65)),
     originalPriceCents: 2200,
     flashPriceCents: 1580,
     totalStock: 300,

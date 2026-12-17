@@ -1,5 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { categoryKeywordOf, HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
+import {
+  categoryKeywordOf,
+  FLASH_SALE_ITEMS,
+  HOME_BANNERS,
+  HOME_CATEGORIES,
+} from '@/constants/home-config'
 import type { HomeIconName } from '@/types/home'
 
 describe('金刚区配置：完整性校验', () => {
@@ -64,5 +71,49 @@ describe('Banner 配置：完整性校验', () => {
   it('id 唯一', () => {
     const ids = HOME_BANNERS.map((b) => b.id)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+})
+
+describe('v7 秒杀配置：4 品配图与菜名同源（禁止再挂 misc/flash-* / dish-*）', () => {
+  /** 期望菜名 → 品类图 art（宫保→gongbao、珍珠奶茶→milk-tea、拉面→beef-noodle、汉堡→burger） */
+  const EXPECTED_ARTS: Record<string, string> = {
+    宫保鸡丁饭: 'gongbao',
+    '珍珠奶茶（中杯）': 'milk-tea',
+    拉面套餐: 'beef-noodle',
+    汉堡薯条双人餐: 'burger',
+  }
+
+  it('4 项商品都在，且本地图命中对应 dishes/gen-*（文件真实存在）', () => {
+    expect(FLASH_SALE_ITEMS).toHaveLength(4)
+    expect(FLASH_SALE_ITEMS.map((i) => i.name)).toEqual(Object.keys(EXPECTED_ARTS))
+    for (const item of FLASH_SALE_ITEMS) {
+      const art = EXPECTED_ARTS[item.name]!
+      expect(item.imageUrl, `${item.name} 应命中 gen-${art}`).toContain(`gen-${art}`)
+      // 命中本地打包资产（非远程 fallback），且不再出现旧错配素材
+      expect(item.imageUrl, item.name).not.toMatch(/^https?:\/\//)
+      expect(item.imageUrl, item.name).not.toMatch(/misc\/flash|dish-[345]|guess-|shop-|rice-[ab]/)
+      const file = resolve(process.cwd(), `src/assets/images/dishes/gen-${art}.webp`)
+      expect(existsSync(file), `缺少品类图 ${file}`).toBe(true)
+    }
+  })
+
+  it('home-config 源码不再引用 misc/flash-*，本地 key 统一走 dishes/gen-', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/constants/home-config.ts'), 'utf8')
+    expect(source).not.toContain('misc/flash')
+    expect(source).toContain('dishes/gen-')
+  })
+
+  it('4 张秒杀图互不相同（同一屏不重复同一图），价格口径未变（¥9.90 / ¥6.90 / ¥12.90 / ¥15.80）', () => {
+    const urls = FLASH_SALE_ITEMS.map((i) => i.imageUrl)
+    expect(new Set(urls).size).toBe(4)
+    expect(FLASH_SALE_ITEMS.map((i) => i.flashPriceCents)).toEqual([990, 690, 1290, 1580])
+    expect(FLASH_SALE_ITEMS.map((i) => i.originalPriceCents)).toEqual([1500, 1200, 1800, 2200])
+  })
+
+  it('F-08：4 卡初始均可抢（soldCount < totalStock，不再一进来「已抢光」）', () => {
+    for (const item of FLASH_SALE_ITEMS) {
+      expect(item.soldCount, `${item.name} 初始售罄？`).toBeLessThan(item.totalStock)
+      expect(item.totalStock - item.soldCount).toBeGreaterThan(0)
+    }
   })
 })

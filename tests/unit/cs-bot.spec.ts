@@ -305,3 +305,92 @@ describe('cs-bot R3：N-03 已送达/已取消单不出现「预计…送到」'
     expect(reply.text).toMatch(/\d{2}:\d{2}/)
   })
 })
+
+describe('cs-bot v7 R2：用户实测文案纠偏（F-05/F-10/F-12/N-06/N-07）', () => {
+  const feeCtx = (overrides: Partial<CsContext> = {}) =>
+    baseCtx({
+      cart: null,
+      orders: [
+        {
+          ...baseCtx().orders[0]!,
+          shopFees: { minOrderCents: 1000, packingFeeCents: 100, deliveryFeeCents: 200 },
+        },
+      ],
+      ...overrides,
+    })
+
+  it('F-05 配送费三路回复均不承诺「满 ¥30 免配送费」，与 /quotes 计价一致', () => {
+    for (const ctx of [baseCtx(), feeCtx(), baseCtx({ orders: [], cart: null })]) {
+      const { reply } = replyTo('配送费怎么算', ctx, {})
+      expect(reply.text).not.toMatch(/满 ?¥?30 ?免配送费/)
+      expect(reply.text).not.toContain('已满 ¥30')
+    }
+    const cart = replyTo('配送费多少', baseCtx(), {}).reply.text
+    expect(cart).toContain('配送 ¥2.00')
+    expect(cart).toContain('配送费按店铺收取')
+    const order = replyTo('配送费多少', feeCtx(), {}).reply.text
+    expect(order).toContain('配送 ¥2.00')
+    expect(order).toContain('配送费按店铺收取')
+    const shopOnly = replyTo(
+      '配送费多少',
+      baseCtx({
+        cart: null,
+        orders: [],
+        shops: [
+          {
+            id: 101,
+            name: '三食堂·老陈盖浇饭',
+            kind: '快餐',
+            priceCents: 1990,
+            fees: { minOrderCents: 1000, packingFeeCents: 100, deliveryFeeCents: 200 },
+          },
+        ],
+      }),
+      {},
+    ).reply.text
+    expect(shopOnly).toContain('三食堂·老陈盖浇饭')
+    expect(shopOnly).toContain('配送费按店铺收取')
+    expect(shopOnly).not.toMatch(/满 ?¥?30 ?免配送费/)
+  })
+
+  it('F-10 券回复：未达门槛明确「未达门槛/还差」，不再「优惠券可用…满 ¥30 可用」自相矛盾', () => {
+    const below = baseCtx({
+      coupons: [{ name: '满 30 减 8', amountCents: 800, minOrderCents: 3000 }],
+      cart: { ...baseCtx().cart!, totalCents: 400 },
+    })
+    const low = replyTo('优惠券怎么用', below, {}).reply.text
+    expect(low).toContain('未达门槛')
+    expect(low).toContain('还差 ¥26.00')
+    expect(low).not.toMatch(/张优惠券可用：/)
+    expect(low).not.toMatch(/本单 ¥4\.00 满 ¥30\.00 可用/)
+
+    const above = baseCtx({
+      coupons: [{ name: '满 30 减 8', amountCents: 800, minOrderCents: 3000 }],
+      cart: { ...baseCtx().cart!, totalCents: 3200 },
+    })
+    const high = replyTo('优惠券怎么用', above, {}).reply.text
+    expect(high).toContain('已达门槛')
+    expect(high).toContain('预计减 ¥8.00')
+    expect(high).toContain('实付 ¥24.00')
+  })
+
+  it('F-12 会员话术按真实订单数：0 单说「还没有历史订单」，N 单说「共 N 单」，不再虚构「上月」', () => {
+    const none = replyTo('会员多少钱', baseCtx({ orderCountLastMonth: 0 }), {}).reply.text
+    expect(none).toContain('还没有历史订单')
+    expect(none).not.toContain('上月')
+    const some = replyTo('会员多少钱', baseCtx({ orderCountLastMonth: 2 }), {}).reply.text
+    expect(some).toContain('共 2 单历史订单')
+    expect(some).not.toContain('上月')
+  })
+
+  it('N-07 已送达时间带日期（MM-DD HH:mm 送达），催单回复无嵌套括号', () => {
+    const deliveredCtx = baseCtx({ orders: [baseCtx().orders[1]!] })
+    const delivered = replyTo('我的订单到哪了', deliveredCtx, {}).reply.text
+    expect(delivered).toContain('已送达')
+    expect(delivered).toMatch(/\d{2}-\d{2} \d{2}:\d{2} 送达/)
+    const urged = replyTo('催单', baseCtx(), {}).reply.text
+    expect(urged).toContain('5 分钟内无进展')
+    expect(urged).not.toMatch(/（[^（）]*（/)
+    expect(urged).toMatch(/预计约 \d+ 分钟送达（\d{2}:\d{2}）/)
+  })
+})

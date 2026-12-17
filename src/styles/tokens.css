@@ -38,8 +38,8 @@
   --app-color-text-3: #687080; /* 辅助/占位（v6 R2 K17：白底对比 4.98 ≥4.5，原 #8f959e 3.02） */
   --app-color-text-4: #c0c4cc; /* 禁用 */
 
-  /* v5 R2：占位符专用（比 text-4 深一档，白底对比 ≥4:1，解决搜索框 1.3:1 不可见） */
-  --app-color-text-placeholder: #767c86;
+  /* v5 R2：占位符专用；v7 R2 N-09：压深至 #687080（白底对比 4.98 ≥4.5，原 #767c86 4.20） */
+  --app-color-text-placeholder: #687080;
   --app-color-border: #ebedf0;
   --app-color-bg-page: #fdf4ec; /* v6 柔和渐变：暖奶白页面底（非 #FFF） */
   --app-color-bg-card: #fff;

@@ -137,6 +137,18 @@
       cancel-text="取消"
       @select="onSortSelect"
     />
+
+    <!-- v7 R2 F-11：悬浮购物车入口（仅购物车有商品时出现；点进结算页查看/结算） -->
+    <button
+      v-if="cart.count > 0"
+      class="home__cart-fab"
+      type="button"
+      :aria-label="`查看购物车，共 ${cart.count} 件`"
+      @click="goCart"
+    >
+      <van-icon name="shopping-cart-o" size="22" color="#fff" />
+      <span class="home__cart-fab-count">{{ cart.count > 99 ? '99+' : cart.count }}</span>
+    </button>
   </div>
 </template>
 
@@ -174,6 +186,7 @@ import { getRecommendations } from '@/api/recommend'
 import { useHistoryStore } from '@/store/history'
 import { usePreferenceStore } from '@/store/preference'
 import { useUserStore } from '@/store/user'
+import { useCartStore } from '@/store/cart'
 import type { GuessLikeItem } from '@/types/home'
 import type { RecommendContext, RecommendedItem } from '@/types/recommend'
 import type { CategoryTabItem } from '@/components/business/CategoryTabs.vue'
@@ -184,6 +197,14 @@ const homeStore = useHomeStore()
 const userStore = useUserStore()
 const historyStore = useHistoryStore()
 const preferenceStore = usePreferenceStore()
+const cart = useCartStore()
+
+/** v7 R2 F-11：首页购物车入口 → 购物车归属店可定则进结算页（购物车/结算同页），否则回首页 */
+function goCart(): void {
+  const shopId = cart.currentShopId
+  if (shopId !== null) void router.push(`/student/settle/${shopId}`)
+  else void router.push('/student/home')
+}
 
 // ---------- 交付点 ----------
 const { data: points } = useRequest(getDeliveryPoints)
@@ -715,6 +736,46 @@ onMounted(() => {
 
   &__shop {
     margin-bottom: var(--app-space-2);
+  }
+
+  // v7 R2 F-11：悬浮购物车（右下，避开底栏 TabBar；柔和主色 + 件数角标）
+  &__cart-fab {
+    position: fixed;
+    right: var(--app-space-3);
+    bottom: calc(66px + var(--app-safe-bottom));
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--app-gradient-primary);
+    box-shadow: 0 4px 14px rgb(255 107 53 / 32%);
+    cursor: pointer;
+
+    &:active {
+      transform: scale(0.94);
+    }
+  }
+
+  &__cart-fab-count {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 9px;
+    color: #fff;
+    font-size: 11px;
+    font-weight: var(--app-font-weight-bold);
+    line-height: 18px;
+    text-align: center;
+    background: var(--app-color-price);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
   }
 }
 </style>

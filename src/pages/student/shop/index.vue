@@ -106,7 +106,7 @@
             title="商家位置"
             :subtitle="`${menu.shop.kind ?? '档口'} · 出餐后骑手到店取餐`"
             :address="`校园内 · ${menu.shop.name}`"
-            :height="264"
+            :height="160"
             mode="shop"
             :start-lng-lat="shopLngLat"
           />
