@@ -259,7 +259,7 @@ function onCardClick(item: GuessLikeItem): void {
 
   &__card {
     position: relative;
-    background: var(--app-color-bg-card);
+    background: var(--app-grad-card);
     border-radius: var(--app-radius-lg);
     box-shadow: var(--app-shadow-card);
     overflow: hidden;

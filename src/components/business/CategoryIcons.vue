@@ -88,9 +88,11 @@ function catImageOf(category: HomeCategory): string {
 }
 
 function onClick(category: HomeCategory): void {
-  // 批次 2-1：搜索页已上线，金刚区跳搜索页并携带默认关键词
-  const keyword = category.keyword || category.text
-  void router.push({ path: '/student/search', query: { keyword } })
+  // v6（K2）：金刚区 8 项逐个可点 → 搜索页带 keyword + kind；「全部」= 全店（keyword=全部 放行）
+  const keyword = category.keyword || category.text || '全部'
+  const query: Record<string, string> = { keyword }
+  if (category.key !== 'all') query.kind = category.text
+  void router.push({ path: '/student/search', query })
 }
 </script>
 
@@ -100,7 +102,7 @@ function onClick(category: HomeCategory): void {
   grid-template-columns: repeat(4, 1fr);
   gap: var(--app-space-3) var(--app-space-2);
   padding: var(--app-space-4);
-  background: var(--app-color-bg-card);
+  background: var(--app-grad-card);
   border-radius: var(--app-radius-xl);
 
   &__item {

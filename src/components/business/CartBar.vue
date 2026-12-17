@@ -91,7 +91,7 @@ watch(
   padding: var(--app-space-2) var(--app-space-4);
   padding-bottom: calc(var(--app-space-2) + var(--app-safe-bottom));
   min-height: 56px;
-  background: var(--app-color-bg-card);
+  background: var(--app-grad-card);
   border-top: 1px solid var(--app-color-border);
   box-shadow: var(--app-shadow-nav);
   box-sizing: border-box;
