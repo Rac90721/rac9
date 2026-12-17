@@ -261,7 +261,7 @@ function existingShops(): ShopSeed[] {
       name: '二食堂套餐窗口',
       kind: '快餐',
       category: 'FOOD',
-      tags: ['快餐', '套餐', '米饭', '小炒', '黄焖鸡', '麻辣烫', '炸鸡'],
+      tags: ['快餐', '套餐', '小炒', '黄焖鸡', '麻辣烫', '炸鸡'],
       rating: 4.6,
       monthlySales: 512,
       etaMinutes: 25,

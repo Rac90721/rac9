@@ -374,3 +374,83 @@ describe('handlers R2：评价按店同源（D-13）', () => {
     expect(detail.order.promise_window).toBe('18:30-19:00')
   })
 })
+
+describe('handlers R3：N-01 金额守恒 / 非 ¥13 菜品', () => {
+  it('/quotes 缺 items 或未知 skuId → 4xx（返回 undefined），不回落默认 SKU', async () => {
+    const { handle, createMockState } = await import('../e2e/mock/handlers')
+    const state = createMockState()
+    expect(handle('POST', '/api/v1/quotes', {}, { shopId: 1 }, state)).toBeUndefined()
+    expect(handle('POST', '/api/v1/quotes', {}, { shopId: 1, items: [] }, state)).toBeUndefined()
+    expect(
+      handle('POST', '/api/v1/quotes', {}, { shopId: 1, items: [{ skuId: 999999, qty: 1 }] }, state),
+    ).toBeUndefined()
+  })
+
+  it('照烧鸡腿饭（shop101）真实报价 2430 + 100 + 200 = 2730，详情商品原价/合计/条目同源', async () => {
+    const { handle, createMockState } = await import('../e2e/mock/handlers')
+    const state = createMockState()
+    const shop101 = shops.find((s) => s.id === 101)!
+    const dish = shop101.products.find((p) => p.name === '照烧鸡腿饭')
+    expect(dish, '照烧鸡腿饭 存在于 101').toBeDefined()
+    const sku = dish!.skus[0]!
+    expect(sku.priceCents).toBe(2430)
+    const quote = handle(
+      'POST',
+      '/api/v1/quotes',
+      {},
+      { shopId: 101, items: [{ skuId: sku.id, qty: 1 }] },
+      state,
+    ) as { itemAmountCents: number; totalCents: number; items: Array<{ unitPriceCents: number }> }
+    expect(quote.itemAmountCents).toBe(2430)
+    expect(quote.totalCents).toBe(2730)
+    expect(quote.items[0]!.unitPriceCents).toBe(2430)
+
+    const order = handle('POST', '/api/v1/orders', {}, {}, state) as { orderId: number; totalCents: number }
+    expect(order.totalCents).toBe(2730)
+    const detail = handle('GET', `/api/v1/orders/${order.orderId}`, {}, undefined, state) as {
+      order: { item_amount_cents: number; total_cents: number }
+      items: Array<{ sku_name: string; unit_price_cents: number; line_amount_cents: number }>
+    }
+    expect(detail.order.item_amount_cents).toBe(2430)
+    expect(detail.order.total_cents).toBe(2730)
+    expect(detail.items[0]!.sku_name).toContain('照烧鸡腿饭')
+    expect(detail.items[0]!.unit_price_cents).toBe(2430)
+    expect(detail.items[0]!.line_amount_cents).toBe(2430)
+  })
+
+  it('默认 ¥13 宫保鸡丁单仍为 16.00（不回归）', async () => {
+    const { handle, createMockState } = await import('../e2e/mock/handlers')
+    const state = createMockState()
+    const quote = handle(
+      'POST',
+      '/api/v1/quotes',
+      {},
+      { shopId: 1, items: [{ skuId: 3, qty: 1 }] },
+      state,
+    ) as { totalCents: number; itemAmountCents: number }
+    expect(quote.itemAmountCents).toBe(1300)
+    expect(quote.totalCents).toBe(1600)
+  })
+})
+
+describe('recommend-config R3 N-02：猜你喜欢候选全部为真实 seed SKU', () => {
+  it('8 个候选的 skuId 均存在于 seed，且 priceCents / shopId / 商品名一致', async () => {
+    const { RECOMMEND_CANDIDATES } = await import('@/constants/recommend-config')
+    const index = new Map<number, { priceCents: number; shopId: number; productName: string }>()
+    for (const s of shops) {
+      for (const p of s.products) {
+        for (const sku of p.skus) {
+          index.set(sku.id, { priceCents: sku.priceCents, shopId: s.id, productName: p.name })
+        }
+      }
+    }
+    for (const c of RECOMMEND_CANDIDATES) {
+      const hit = index.get(c.skuId)
+      expect(hit, `${c.name} skuId=${c.skuId} 应存在于 seed`).toBeDefined()
+      expect(hit!.priceCents, c.name).toBe(c.priceCents)
+      expect(hit!.shopId, c.name).toBe(c.shopId)
+      // 展示名允许带规格后缀（如「· 标准份」），但需包含真实商品名
+      expect(c.name.includes(hit!.productName), `${c.name} 含 ${hit!.productName}`).toBe(true)
+    }
+  })
+})

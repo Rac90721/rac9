@@ -267,6 +267,10 @@ const ENTRIES = computed<UserEntry[]>(() => [
       settingsSheetShow.value = true
     },
   },
+  // v6 R3 N-04：补回 3 个站内入口（消息中心 / 邀请有奖 / 晒单广场）→ 共 15 入口
+  { title: '消息中心', onClick: () => go('/student/message-center') },
+  { title: '邀请有奖', onClick: () => go('/student/invite') },
+  { title: '晒单广场', onClick: () => go('/student/review-square') },
 ])
 
 async function onLogout(): Promise<void> {

@@ -87,6 +87,13 @@ export interface MockState {
   orderCount: number
   /** 最近一次报价合计（POST /orders 回显；券 4 → -300 演示） */
   lastQuoteTotalCents: number | null
+  /** v6 R3 N-01：最近一次报价明细（订单详情/金额守恒回显真实商品与单价） */
+  lastQuoteDetail: {
+    itemAmountCents: number
+    packingFeeCents: number
+    deliveryFeeCents: number
+    items: Array<{ skuId: number; skuName: string; productName: string; unitPriceCents: number; qty: number }>
+  } | null
   /** 最近一次报价所选配送窗（D-17：订单承接同一配送窗，settle/详情/跟踪同源） */
   lastQuoteWindow: { bizDate: string; timeWindow: string } | null
   /** 退货演示单（契约镜像；页面状态源在 store/return.ts localStorage） */
@@ -119,6 +126,11 @@ export interface MockState {
     /** v6 R2 D-17：下单时选定的配送日 / 配送窗（旧构造可省 → 动态窗） */
     bizDate?: string
     timeWindow?: string
+    /** v6 R3 N-01：下单快照（真实商品/金额，详情与经验同源） */
+    itemAmountCents?: number
+    packingFeeCents?: number
+    deliveryFeeCents?: number
+    items?: Array<{ skuId: number; skuName: string; productName: string; unitPriceCents: number; qty: number }>
     /** 履约方式（批次 3：随建单透传，自取单不走骑手轨迹） */
     takeType: string
     createdAt: string
@@ -190,6 +202,7 @@ export function createMockState(): MockState {
   return {
     orderCount: 0,
     lastQuoteTotalCents: null,
+    lastQuoteDetail: null,
     lastQuoteWindow: null,
     returns: [],
     lastOrder: null,
@@ -210,7 +223,7 @@ export function createMockState(): MockState {
       { id: 1, name: '满 20 减 5', amount_cents: 500, min_order_cents: 2000, expire_date: in30, shop_id: null, status: 'AVAILABLE' },
       { id: 2, name: '满 30 减 8', amount_cents: 800, min_order_cents: 3000, expire_date: in30, shop_id: null, status: 'AVAILABLE' },
       { id: 3, name: '无门槛 3 元券', amount_cents: 300, min_order_cents: 0, expire_date: in15, shop_id: null, status: 'AVAILABLE' },
-      { id: 4, name: '满 15 减 3', amount_cents: 300, min_order_cents: 1500, expire_date: in7, shop_id: null, status: 'OWNED' },
+      { id: 4, name: '满 25 减 3', amount_cents: 300, min_order_cents: 2500, expire_date: in7, shop_id: null, status: 'OWNED' },
       { id: 5, name: '无门槛 1 元券', amount_cents: 100, min_order_cents: 0, expire_date: dayjs().subtract(2, 'day').format('YYYY-MM-DD'), shop_id: null, status: 'USED' },
       { id: 6, name: '满 10 减 2', amount_cents: 200, min_order_cents: 1000, expire_date: dayjs().subtract(1, 'day').format('YYYY-MM-DD'), shop_id: null, status: 'EXPIRED' },
     ],
@@ -768,21 +781,36 @@ export function handle(
     }
     const shopId = typeof req.shopId === 'number' ? req.shopId : 1
     const shop = getV6Shop(shopId)
-    const rawItems = req.items && req.items.length > 0 ? req.items : [{ skuId: 3, qty: 1 }]
-    const items = rawItems.map((it) => {
-      const found = skuIndexOf(it.skuId)
-      return {
-        skuId: it.skuId,
-        skuName: found?.skuName ?? (it.skuId === 3 ? '微辣' : '550ml'),
-        qty: it.qty,
-        unitPriceCents: found?.priceCents ?? (it.skuId === 3 ? 1300 : 200),
-      }
-    })
+    // v6 R3 N-01：缺 items 或未知 SKU 一律 4xx（返回 undefined → mock 层 404），
+    // 不得静默回落默认 sku3 / 200 分（曾导致非 ¥13 菜品按 ¥13 结算）。
+    const rawItems = Array.isArray(req.items) ? req.items : []
+    if (rawItems.length === 0) return undefined
+    const looked = rawItems.map((it) => ({ it, found: skuIndexOf(it.skuId) }))
+    if (looked.some((x) => !x.found)) return undefined
+    const items = looked.map(({ it, found }) => ({
+      skuId: it.skuId,
+      skuName: found!.skuName,
+      productName: found!.productName,
+      qty: it.qty,
+      unitPriceCents: found!.priceCents,
+    }))
     const itemAmount = items.reduce((sum, i) => sum + i.unitPriceCents * i.qty, 0)
     const packingFeeCents = shop?.packingFeeCents ?? 100
     const deliveryFeeCents = shop?.deliveryFeeCents ?? 200
     const totalCents = itemAmount + packingFeeCents + deliveryFeeCents
     state.lastQuoteTotalCents = totalCents
+    state.lastQuoteDetail = {
+      itemAmountCents: itemAmount,
+      packingFeeCents,
+      deliveryFeeCents,
+      items: items.map((i) => ({
+        skuId: i.skuId,
+        skuName: i.skuName,
+        productName: i.productName,
+        unitPriceCents: i.unitPriceCents,
+        qty: i.qty,
+      })),
+    }
     // v6 R2 D-17：配送窗优先取请求所选时段（与 /delivery-slots 同源），缺省按当前时刻动态生成
     const win = windowOf(Date.now())
     const bizDate = (req.date ?? '').trim() || win.bizDate
@@ -802,11 +830,12 @@ export function handle(
   }
   if (method === 'POST' && path === '/api/v1/orders') {
     state.orderCount += 1
-    // 批次 4-1 演示：mock 读 couponId 折扣（券 4 = 满 15 减 3）；v6：回显最近一次报价合计
+    // 批次 4-1 演示：mock 读 couponId 折扣（券 4 = 满 25 减 3）；v6：回显最近一次报价合计
     const req = (body ?? {}) as { couponId?: number; takeType?: string }
     const base = state.lastQuoteTotalCents ?? 1600
     const totalCents = req.couponId === 4 ? Math.max(0, base - 300) : base
     const win = state.lastQuoteWindow ?? windowOf(Date.now())
+    const detail = state.lastQuoteDetail
     state.lastOrder = {
       orderId: 100 + state.orderCount,
       orderNo: `ORDdemo${String(state.orderCount).padStart(4, '0')}`,
@@ -815,6 +844,14 @@ export function handle(
       totalCents,
       bizDate: win.bizDate,
       timeWindow: win.timeWindow,
+      ...(detail
+        ? {
+            itemAmountCents: detail.itemAmountCents,
+            packingFeeCents: detail.packingFeeCents,
+            deliveryFeeCents: detail.deliveryFeeCents,
+            items: detail.items,
+          }
+        : {}),
       takeType: req.takeType === 'SELF_PICKUP' ? 'SELF_PICKUP' : 'DELIVERY',
       createdAt: iso(dayjs()),
       riderStartedAt: null,
@@ -899,9 +936,9 @@ export function handle(
         status,
         take_type: lo?.takeType ?? 'DELIVERY',
         version: 0,
-        item_amount_cents: 1300,
-        packing_fee_cents: 100,
-        delivery_fee_cents: 200,
+        item_amount_cents: lo?.itemAmountCents ?? 1300,
+        packing_fee_cents: lo?.packingFeeCents ?? 100,
+        delivery_fee_cents: lo?.deliveryFeeCents ?? 200,
         total_cents: lo?.totalCents ?? 1600,
         promise_window: timeWindow,
         pay_deadline: iso(dayjs().add(10, 'minute')),
@@ -909,7 +946,18 @@ export function handle(
         created_at: lo?.createdAt ?? iso(dayjs()),
       },
       shop: shop ? shopSnapshotOf(shop) : undefined,
-      items: [{ id: 1, sku_id: 3, sku_name: '微辣', unit_price_cents: 1300, qty: 1, line_amount_cents: 1300, refunded_cents: 0 }],
+      items: (lo?.items && lo.items.length > 0
+        ? lo.items
+        : [{ skuId: 3, skuName: '微辣', productName: '宫保鸡丁饭', unitPriceCents: 1300, qty: 1 }]
+      ).map((it, idx) => ({
+        id: idx + 1,
+        sku_id: it.skuId,
+        sku_name: `${it.productName} · ${it.skuName}`,
+        unit_price_cents: it.unitPriceCents,
+        qty: it.qty,
+        line_amount_cents: it.unitPriceCents * it.qty,
+        refunded_cents: 0,
+      })),
       timeline: [{ event_no: 1, actor: 'STUDENT', action: 'CREATE', detail_json: '{}', created_at: lo?.createdAt ?? iso(dayjs()) }],
       refunds: [],
       deliveryTask: inFulfill && (lo?.takeType ?? 'DELIVERY') !== 'SELF_PICKUP'

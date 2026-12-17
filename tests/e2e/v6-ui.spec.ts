@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { setupApiMock } from './mock/api'
+import { getV6Shops } from './mock/seed-v6'
 
 /**
  * v6 UI 门禁（真实 · 点得动 · 留得住）：
@@ -548,6 +549,126 @@ test('智能客服：欢迎 chips ≥4 · 5 类代表问题引用真实数据 ·
   reply = await lastBotText()
   expect(reply).toContain('隐私号')
   expect(reply).not.toMatch(/1[3-9]\d{9}/)
+
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('金额守恒：照烧鸡腿饭 ¥24.30 → 报价/结算/收银台/详情/经验同源；缺 items 4xx', async ({
+  page,
+}) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+  await loginStudent(page)
+
+  // /quotes 缺 items → 4xx（404 由 handler 返回 undefined 映射；走浏览器 fetch 命中 page.route mock）
+  const badStatus = await page.evaluate(async () => {
+    const res = await fetch('/api/v1/quotes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shopId: 101 }),
+    })
+    return res.status
+  })
+  expect(badStatus).toBeGreaterThanOrEqual(400)
+  expect(badStatus).toBeLessThan(500)
+
+  // shop101 加购「照烧鸡腿饭 ¥24.30」（非 ¥13 菜品）
+  await page.goto('/#/student/shop/101')
+  await expect(page.locator('.dish-item').first()).toBeVisible({ timeout: 12_000 })
+  await page.waitForTimeout(500)
+  const dish = page.locator('.dish-item', { hasText: '照烧鸡腿饭' }).first()
+  await expect(dish).toBeVisible()
+  await dish.locator('.dish-item__btn--add').click()
+  await expect(page.locator('.cart-bar')).toContainText('¥24.30')
+
+  await page.getByRole('button', { name: '去结算' }).click()
+  await expect(page).toHaveURL(/\/student\/settle\/101/)
+  await page.getByText('请选择交付点').click()
+  await page.locator('.point-sheet__item').first().click()
+
+  // 结算：商品小计 24.30、合计 27.30（24.30 + 打包 1 + 配送 2；满 25 减 3 券不适用）
+  await expect
+    .poll(async () => (await page.locator('.settle-page').innerText()).replace(/\s+/g, ' '), {
+      timeout: 12_000,
+    })
+    .toContain('¥27.30')
+  const settleText = (await page.locator('.settle-page').innerText()).replace(/\s+/g, ' ')
+  expect(settleText).toContain('商品小计 ¥24.30')
+  expect(settleText).not.toContain('商品小计 ¥13.00')
+
+  // 提交 → 收银台 27.30
+  await page.getByRole('button', { name: '提交订单' }).click()
+  await expect(page).toHaveURL(/\/student\/pay\/\d+/)
+  await expect(page.locator('.checkout-page__amount')).toHaveText('27.30')
+
+  await page.getByRole('button', { name: '确认支付' }).click()
+  await expect(page).toHaveURL(/\/student\/order-detail\/\d+/)
+  // 详情：商品原价 24.30、合计 27.30、经验 +273
+  await expect(page.locator('.order-detail')).toContainText('照烧鸡腿饭')
+  const detailText = (await page.locator('.order-detail').innerText()).replace(/\s+/g, ' ')
+  expect(detailText).toContain('24.30')
+  expect(detailText).toContain('27.30')
+  await expect(page.locator('.order-detail__exp')).toContainText('本单 +273 经验')
+  await expect(page.locator('.order-detail__exp')).toContainText('¥27.30')
+
+  // 主动触发的 /quotes 4xx 校验会产生一条浏览器资源 404 日志（预期内，不计应用报错）
+  expect(
+    errors.filter((e) => !/Failed to load resource.*404/.test(e)),
+    errors.join('\n'),
+  ).toEqual([])
+})
+
+
+test('猜你喜欢补位卡：真实 seed SKU（非 90000+ 假项）· 加购价 = 卡面价', async ({ page }) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+  await loginStudent(page)
+
+  await page.goto('/#/student/home')
+  await expect(page.locator('.home__list').getByText('第一食堂快餐').first()).toBeVisible()
+  await page.locator('.home__guess-toggle').click()
+  await expect
+    .poll(async () => page.locator('.guess-like__card').count(), { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(6)
+  await page.waitForTimeout(400)
+
+  const cards = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.guess-like__card')).map((el) => ({
+      name: el.querySelector('.guess-like__name')?.textContent?.trim() ?? '',
+      text: (el as HTMLElement).innerText.replace(/\s+/g, ' '),
+      hasAdd: !!el.querySelector('.guess-like__add'),
+    })),
+  )
+  expect(cards.length).toBeGreaterThanOrEqual(6)
+  expect(cards.every((c) => c.hasAdd)).toBe(true)
+
+  // 取最后一张（补齐卡）加购
+  const pad = cards[cards.length - 1]!
+  const priceMatch = pad.text.match(/¥(\d+(?:\.\d+)?)/)
+  expect(priceMatch, `卡面含价格: ${pad.text}`).not.toBeNull()
+  const cardPriceCents = Math.round(Number(priceMatch![1]) * 100)
+  await page.locator('.guess-like__card').last().locator('.guess-like__add').click()
+  await expect
+    .poll(async () => page.evaluate(() => (JSON.parse(localStorage.getItem('campus_delivery_cart') ?? '[]') as unknown[]).length), { timeout: 8_000 })
+    .toBeGreaterThanOrEqual(1)
+
+  const cart = await page.evaluate(() => {
+    const raw = localStorage.getItem('campus_delivery_cart') ?? '[]'
+    return JSON.parse(raw) as Array<{ skuId: number; productName?: string; priceCents: number; shopId: number }>
+  })
+  expect(cart.length).toBeGreaterThanOrEqual(1)
+  const line = cart[cart.length - 1]!
+  expect(line.skuId).toBeLessThan(90000)
+  expect(line.priceCents).toBe(cardPriceCents)
+
+  // 对照 seed：该 skuId 真实存在且价格一致
+  const allSkus = getV6Shops().flatMap((s) =>
+    s.products.flatMap((p) => p.skus.map((k) => ({ skuId: k.id, priceCents: k.priceCents, name: p.name, shop: s.name }))),
+  )
+  const hit = allSkus.find((x) => x.skuId === line.skuId)
+  expect(hit, `skuId ${line.skuId} 必须存在于 seed`).toBeDefined()
+  expect(hit!.priceCents).toBe(cardPriceCents)
+  expect(hit!.priceCents).toBe(line.priceCents)
 
   expect(errors, errors.join('\n')).toEqual([])
 })

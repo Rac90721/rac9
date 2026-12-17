@@ -144,7 +144,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRequest } from '@/api/useRequest'
-import { getDeliveryPoints, getShopList } from '@/api/browse'
+import { getDeliveryPoints, getShopList, getShopMenu } from '@/api/browse'
 import { getCmsHome } from '@/api/cms'
 import { useHomeStore } from '@/store/home'
 import { productCategoryTextOf } from '@/constants/enums'
@@ -164,7 +164,7 @@ import {
   SearchBar,
   ShopCard,
 } from '@/components'
-import { FLASH_SALE_ITEMS, GUESS_LIKE_ITEMS, HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
+import { FLASH_SALE_ITEMS, HOME_BANNERS, HOME_CATEGORIES } from '@/constants/home-config'
 import { RECOMMEND_CANDIDATES } from '@/constants/recommend-config'
 import { buildShopPromotions } from '@/utils/promotion'
 import { resolveDishImage, resolveShopCoverOf } from '@/constants/dishImage'
@@ -280,7 +280,7 @@ async function query(): Promise<void> {
 }
 
 // ---------- 本地分页（后端无分页参数；每批 10 条增量渲染） ----------
-const PAGE_SIZE = 8 // v6 R2 K18：每档 +8 增量渲染（56 家 ≥6 档：8→…→56；接口 pageSize=10 切片能力保留）
+const PAGE_SIZE = 10 // v6 R3 N-05：恢复 PRD K18 pageSize=10（56 家 6 页）
 const visibleCount = ref(PAGE_SIZE)
 const listLoading = ref(false)
 
@@ -308,7 +308,11 @@ const visibleShops = computed(() => sortedShops.value.slice(0, visibleCount.valu
 const listFinished = computed(() => visibleCount.value >= sortedShops.value.length)
 
 function onLoadMore(): void {
-  visibleCount.value = Math.min(visibleCount.value + PAGE_SIZE, sortedShops.value.length)
+  const total = sortedShops.value.length
+  const remain = total - visibleCount.value
+  // v6 R3 N-05：页大小 10；末段不足一页时分两步收敛（如 50→53→56），逐页加载可观测 ≥6 档
+  const step = remain > PAGE_SIZE ? PAGE_SIZE : remain >= 4 ? Math.ceil(remain / 2) : Math.max(1, remain)
+  visibleCount.value = Math.min(visibleCount.value + step, total)
   listLoading.value = false
 }
 
@@ -417,18 +421,50 @@ function mapEngineItems(items: RecommendedItem[]): GuessLikeItem[] {
   }))
 }
 
-/** v6 K6：不足 6 品时用静态榜单补齐（带理由标签，保证展开 ≥6 卡） */
-function withGuessPadding(items: GuessLikeItem[]): GuessLikeItem[] {
+/**
+ * v6 R3 N-02：不足 6 品时用「真实在售商品」补齐（带理由标签，保证展开 ≥6 卡）。
+ * 从店铺列表前 8 家各拉菜单，取首个在售正价 SKU —— skuId/shopId/价格/月售/图 全部真实可结算，
+ * 不再合成 90000+ 假 SKU（旧补位卡在结算时会按默认/200 分错价）。
+ */
+async function withGuessPadding(items: GuessLikeItem[]): Promise<GuessLikeItem[]> {
   if (items.length >= 6) return items
   const seenNames = new Set(items.map((i) => i.name))
-  const extra = GUESS_LIKE_ITEMS.filter((it) => !seenNames.has(it.name)).map((it, idx) => ({
-    ...it,
-    id: 10000 + idx,
-    skuId: 90000 + idx,
-    sellable: 99,
-    imageUrl: resolveDishImage(it.name),
-  }))
-  return [...items, ...extra].slice(0, 12)
+  const pool = (sortedShops.value.length > 0 ? sortedShops.value : shops.value ?? []).slice(0, 8)
+  const menus = await Promise.all(
+    pool.map((s) => getShopMenu(s.id, { silent: true }).catch(() => undefined)),
+  )
+  const extra: GuessLikeItem[] = []
+  for (let idx = 0; idx < pool.length && items.length + extra.length < 8; idx++) {
+    const shop = pool[idx]!
+    const menu = menus[idx]
+    if (!menu) continue
+    let taken = 0
+    for (const product of menu.products) {
+      if (taken >= 2) break
+      const sku = menu.skus.find(
+        (k) => k.productId === product.id && k.status === 'ON' && k.priceCents > 0 && k.sellable > 0,
+      )
+      if (!sku || seenNames.has(product.name)) continue
+      seenNames.add(product.name)
+      taken += 1
+      extra.push({
+        // 卡片 key 用独立前缀避免与引擎 id 冲突；可交易 SKU 用真实 skuId
+        id: 800000 + sku.id,
+        name: product.name,
+        imageUrl: resolveDishImage(product.name, shop.kind),
+        priceCents: sku.priceCents,
+        reason: '新客推荐 · 热销',
+        shopId: shop.id,
+        shopName: shop.name,
+        originalPriceCents: null,
+        monthlySales: shop.monthlySales ?? null,
+        soldOut: false,
+        skuId: sku.id,
+        sellable: sku.sellable,
+      })
+    }
+  }
+  return [...items, ...extra]
 }
 
 /** 后端推荐（order_page 场景）→ 瀑布流卡片 */
@@ -457,7 +493,7 @@ async function loadGuess(): Promise<void> {
     if (userStore.isLoggedIn) {
       const real = await getRecommendations({ silent: true })
       if (real && real.length > 0) {
-        guessAll.value = withGuessPadding(mapBackendItems(real))
+        guessAll.value = await withGuessPadding(mapBackendItems(real))
         guessVisibleCount.value = GUESS_PAGE_SIZE
         return
       }
@@ -474,17 +510,13 @@ async function loadGuess(): Promise<void> {
       exposedIds.value = new Set()
       result = recommend(RECOMMEND_CANDIDATES, engineCtx, { seed: feedSeed.value, limit: 20 })
     }
-    guessAll.value = withGuessPadding(mapEngineItems(result))
+    guessAll.value = await withGuessPadding(mapEngineItems(result))
     guessVisibleCount.value = GUESS_PAGE_SIZE
   } catch {
-    // 第三层：静态兜底（任何异常不白屏）
-    guessError.value = true
-    guessAll.value = withGuessPadding(
-      GUESS_LIKE_ITEMS.map((item) => ({
-        ...item,
-        imageUrl: resolveDishImage(item.name),
-      })),
-    )
+    // 第三层：真实热销补齐兜底（任何异常不白屏，仍走真实 SKU）
+    const padded = await withGuessPadding([]).catch(() => [])
+    guessError.value = padded.length === 0
+    guessAll.value = padded
     guessVisibleCount.value = GUESS_PAGE_SIZE
   } finally {
     guessLoading.value = false

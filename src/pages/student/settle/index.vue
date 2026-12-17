@@ -168,7 +168,7 @@
     <!-- 报价错误提示（含无可用时段） -->
     <div v-if="quoteError" class="settle-page__quote-error">
       {{ errorMessage(quoteError) }}
-      <van-button size="mini" plain type="primary" :loading="quoting" @click="doQuote">重新计价</van-button>
+      <van-button size="mini" plain type="primary" :loading="quoting" @click="onRequote">重新计价</van-button>
     </div>
 
     <!-- 底部提交栏 -->
@@ -361,9 +361,14 @@ const slotRemainText = computed(() => {
   return String(Math.min(campusRemain, shopRemain))
 })
 
+function onRequote(): void {
+  const params = buildQuoteParams()
+  if (params) void doQuote(params)
+}
+
 function onSelectSlot(slot: DeliverySlot): void {
   selectedSlot.value = slot
-  void doQuote() // 时段绑定报价，变化后重新报价
+  onRequote() // 时段绑定报价，变化后重新报价
 }
 
 // 交付点变化（含首次进入已有交付点）：拉时段 → 自动选第一个可用 → 报价
@@ -374,7 +379,7 @@ watch(
     if (pid === null) return
     const list = await loadSlots(shopId.value, { deliveryPointId: pid }, { silent: true })
     selectedSlot.value = firstAvailable(list ?? [])
-    if (selectedSlot.value) void doQuote()
+    if (selectedSlot.value) onRequote()
   },
   { immediate: true },
 )
@@ -568,7 +573,7 @@ function onAddonAdd(sku: ShopSku): void {
     },
     1,
   )
-  void doQuote() // 报价随购物车刷新（金额实时变动）
+  onRequote() // 报价随购物车刷新（金额实时变动）
 }
 
 // 进入结算页：拉优惠券 + 会员状态 + 菜单（凑单数据源）；菜单在选中券后再拉可优化，

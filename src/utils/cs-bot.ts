@@ -212,15 +212,39 @@ function greetingsReply(ctx: CsContext): CsReply {
 }
 
 function orderStatusReply(order: CsOrderBrief, ctx: CsContext): CsReply {
-  const tail = `${etaTextOf(order, ctx)}，实付 ${moneyText(order.totalCents)}`
+  // v6 R3 N-03：已送达 / 已取消 / 已终止 不再给「预计…送到」；仅进行中订单给真实 ETA
+  const terminal = ['DELIVERED', 'CANCELLED', 'TERMINATED'].includes(order.status)
+  if (terminal) {
+    const deliveredAtText =
+      order.status === 'DELIVERED' && typeof order.deliveredAt === 'number'
+        ? `（${clockOf(order.deliveredAt)} 送达）`
+        : ''
+    const label = order.status === 'DELIVERED' ? '已送达' : statusTextOf(order.status)
+    return {
+      text: `订单 #${order.orderNo}（${order.shopName}）${label}${deliveredAtText}，实付 ${moneyText(order.totalCents)}。`,
+      quickReplies: ['怎么退款', '还有什么问题', '转人工'],
+      nav: { 还有什么问题: '/student/support-ticket' },
+    }
+  }
   return {
-    text: `订单 #${order.orderNo}（${order.shopName}）当前${statusTextOf(order.status)}，${tail}。`,
+    text: `订单 #${order.orderNo}（${order.shopName}）当前${statusTextOf(order.status)}，${etaTextOf(order, ctx)}，实付 ${moneyText(order.totalCents)}。`,
     quickReplies: ['催单', '还有什么问题', '转人工'],
     nav: { 还有什么问题: '/student/support-ticket' },
   }
 }
 
 function urgeReply(order: CsOrderBrief, ctx: CsContext, session: CsSession): CsReplyResult {
+  // v6 R3 N-03：终态订单不催单、不出现预计送达
+  if (['DELIVERED', 'CANCELLED', 'TERMINATED'].includes(order.status)) {
+    const label = order.status === 'DELIVERED' ? '已送达' : statusTextOf(order.status)
+    return {
+      session,
+      reply: {
+        text: `订单 #${order.orderNo}（${order.shopName}）${label}，无需催单（实付 ${moneyText(order.totalCents)}）。`,
+        quickReplies: CS_QUICK_REPLIES,
+      },
+    }
+  }
   const cooldown = ctx.urgeCooldownMs ?? DEFAULT_URGE_COOLDOWN_MS
   const urgedAt = session.urgedAt?.[order.id]
   if (typeof urgedAt === 'number' && ctx.nowMs - urgedAt < cooldown) {
@@ -352,14 +376,13 @@ function couponReply(ctx: CsContext): CsReply {
     }
   }
   const top = [...coupons].sort((a, b) => b.amountCents - a.amountCents)[0]!
-  const cond = top.minOrderCents > 0 ? `满 ${moneyText(top.minOrderCents)} 可用` : '无门槛'
   const total = ctx.cart?.totalCents ?? ctx.orders[0]?.totalCents ?? 0
   const after =
     total > 0 && total >= top.minOrderCents
       ? `本单 ${moneyText(total)} 用后 ${moneyText(total - top.amountCents)}`
       : `本单 ${moneyText(total)} ${top.minOrderCents > 0 ? `满 ${moneyText(top.minOrderCents)} 可用` : '可直接抵扣'}`
   return {
-    text: `你有 ${coupons.length} 张优惠券可用：${top.name}（${cond}）；${after}。`,
+    text: `你有 ${coupons.length} 张优惠券可用：${top.name}；${after}。`,
     quickReplies: CS_QUICK_REPLIES,
   }
 }
@@ -417,6 +440,15 @@ function addressReply(ctx: CsContext, session: CsSession, input: string): CsRepl
       reply: {
         text: `你当前没有进行中的订单，可先下单再修改地址（会员 ${moneyText(ctx.membership.priceCents)}/月）。`,
         quickReplies: CS_QUICK_REPLIES,
+      },
+    }
+  }
+  if (['DELIVERED', 'CANCELLED', 'TERMINATED'].includes(order.status)) {
+    return {
+      session,
+      reply: {
+        text: `订单 #${order.orderNo}（${order.shopName}）${statusTextOf(order.status)}，地址已不可修改（实付 ${moneyText(order.totalCents)}），可转人工处理。`,
+        quickReplies: ['转人工', '怎么退款', '我的订单到哪了'],
       },
     }
   }

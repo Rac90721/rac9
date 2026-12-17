@@ -258,3 +258,50 @@ describe('cs-bot R2：动作芯片 / 真实数据纠偏（D-04/05/09/10/11/12）
     expect(rec.reply.text).toMatch(/\d+ 分钟/)
   })
 })
+
+describe('cs-bot R3：N-03 已送达/已取消单不出现「预计…送到」', () => {
+  const deliveredCtx = () =>
+    baseCtx({
+      orders: [
+        {
+          id: 920,
+          orderNo: 'ORD920RETAIL',
+          status: 'DELIVERED',
+          totalCents: 400,
+          shopName: '校园便利店',
+          deliveredAt: NOW - 2 * DAY,
+          shop: { category: 'RETAIL', supports7DayReturn: true },
+        },
+      ],
+    })
+
+  it('「我到哪了」→ 已送达（送达时间）+ 实付，无「预计/送到」', () => {
+    const { reply } = replyTo('我的订单到哪了', deliveredCtx(), {})
+    expect(reply.text).toContain('已送达')
+    expect(reply.text).toContain('实付 ¥4.00')
+    expect(reply.text).toContain('ORD920RETAIL')
+    expect(reply.text).not.toContain('预计')
+    expect(reply.text).not.toMatch(/\d+ 分钟/)
+  })
+
+  it('已取消单 → 已取消，不给 ETA', () => {
+    const ctx = deliveredCtx()
+    ctx.orders[0] = { ...ctx.orders[0]!, status: 'CANCELLED' }
+    const { reply } = replyTo('我的订单到哪了', ctx, {})
+    expect(reply.text).toContain('已取消')
+    expect(reply.text).not.toContain('预计')
+  })
+
+  it('已送达单催单 → 无需催单（不出现预计送达）', () => {
+    const { reply } = replyTo('催单', deliveredCtx(), {})
+    expect(reply.text).toContain('无需催单')
+    expect(reply.text).not.toContain('预计')
+  })
+
+  it('进行中单仍给真实 ETA（约 N 分钟 + HH:mm）', () => {
+    const { reply } = replyTo('我的订单到哪了', baseCtx(), {})
+    expect(reply.text).toContain('预计')
+    expect(reply.text).toMatch(/\d+\s?分钟/)
+    expect(reply.text).toMatch(/\d{2}:\d{2}/)
+  })
+})
