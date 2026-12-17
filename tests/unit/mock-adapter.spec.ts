@@ -68,7 +68,10 @@ describe('mergeParams：axios config.params 并入 query（v5 F3 修复回归）
     )
     expect(mockResult).toEqual(devResult)
     expect(Array.isArray(mockResult)).toBe(true)
-    expect((mockResult as Array<{ name: string }>).length).toBe(1)
+    // v6：56 家店命中「炸鸡」≥6 且 ≤20（原恒 3 家 / 恒 1 家）
+    const friedCount = (mockResult as Array<{ name: string }>).length
+    expect(friedCount).toBeGreaterThanOrEqual(6)
+    expect(friedCount).toBeLessThanOrEqual(20)
   })
 })
 
@@ -82,12 +85,14 @@ describe('axiosMockAdapter：真实 adapter 链路（config.params 生效）', (
     } as unknown as InternalAxiosRequestConfig
   }
 
-  it('GET /shops + params.keyword=炸鸡 → 1 家；无 params → 全部 3 家', async () => {
+  it('GET /shops + params.keyword=炸鸡 → ≥6 家；无 params → 全部 ≥52 家（v6：56）', async () => {
     const filtered = await axiosMockAdapter(configOf({ keyword: '炸鸡' }))
-    expect((filtered.data as Array<{ name: string }>).length).toBe(1)
+    const fried = (filtered.data as Array<{ name: string }>).length
+    expect(fried).toBeGreaterThanOrEqual(6)
+    expect(fried).toBeLessThanOrEqual(20)
 
     const all = await axiosMockAdapter(configOf({}))
-    expect((all.data as Array<{ name: string }>).length).toBe(3)
+    expect((all.data as Array<{ name: string }>).length).toBeGreaterThanOrEqual(52)
   })
 
   it('GET /orders + params.status 过滤生效（无匹配返回空列表）', async () => {

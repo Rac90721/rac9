@@ -34,6 +34,8 @@ export interface ShopReview {
   reply?: ReviewReply | null
   /** ISO 时间字符串 */
   createdAt: string
+  /** v6：评价标签（味道赞/分量足/送餐快/包装好/性价比高） */
+  tags?: string[]
 }
 
 /** 综合评分与标签云（无评价店 avg_rating 键消失 → optional） */
