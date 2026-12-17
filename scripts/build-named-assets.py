@@ -7,11 +7,12 @@
         scripts/build-named-assets.py
 
 输入（**外部素材目录，不在仓库内**，默认 `D:\\外卖平台\\v8-dish`，可用环境变量 V8_DISH_DIR 覆盖）：
-    - manifest_raw.json：200 条 {i, name, art, file, src, w, h, ok, ...}（来源 URL + 原始文件）
-    - raw/<file>：按菜名从 Bing 图片检索下载的原始实拍图
+    - manifest_raw.json：200 条 {i, name, art, file, src, w, h, ok, cropBand?, ...}（来源 URL + 原始文件）
+    - raw/<file>：按菜名检索下载的原始实拍图（首轮 Bing；v8-r2 复检替换 24 张：360/百度图片）
 输出（仓库内，全部可复现）：
     - src/assets/images/dishes/named/n{i:03d}.webp（跳过 9 个 fallback 索引 → 191 张）
-        中心裁方 → 288×288 → webp quality 60 → 单张 >18KB 降档（q50 / 256px…）
+        cropBand（昵图网 nximg 来源，底部 8.5% 为水印带）→ 先裁掉水印带
+        → 中心裁方 → 288×288 → webp quality 60 → 单张 >18KB 降档（q50 / 256px…）
     - src/constants/dishNamedImages.ts（AUTO-GENERATED，勿手改）
     - src/assets/images/README.md 追加/更新「v8 一菜一图」披露节
 
@@ -105,10 +106,22 @@ def encode_webp(square: Image.Image, side: int, quality: int) -> bytes:
     return buf.getvalue()
 
 
-def build_one(raw_path: Path, candidate_index: int = 0) -> tuple[bytes, int, int, int]:
+# 底部水印带裁剪比例：昵图网(nximg)图片底部 8.5% 有「昵图网 www.nipic.cn + ID/NO」水印行
+BAND_CROP = 0.085
+
+
+def crop_bottom_band(img: Image.Image) -> Image.Image:
+    """裁掉底部水印带（仅用于 manifest 标记 cropBand 的来源）。"""
+    w, h = img.size
+    return img.crop((0, 0, w, int(round(h * (1.0 - BAND_CROP)))))
+
+
+def build_one(raw_path: Path, candidate_index: int = 0, crop_band: bool = False) -> tuple[bytes, int, int, int]:
     """把一张原图压到 ≤ 单张上限；返回 (bytes, side, quality, 使用的阶梯序号)。"""
     with Image.open(raw_path) as opened:
         img = opened.convert("RGB")
+        if crop_band:
+            img = crop_bottom_band(img)
         square = center_square(img)
         for idx in range(candidate_index, len(LADDER)):
             side, quality = LADDER[idx]
@@ -118,12 +131,12 @@ def build_one(raw_path: Path, candidate_index: int = 0) -> tuple[bytes, int, int
     raise RuntimeError(f"无法压缩：{raw_path}")  # pragma: no cover
 
 
-def reencode(raw_path: Path, candidate_index: int) -> tuple[bytes, int, int, int] | None:
+def reencode(raw_path: Path, candidate_index: int, crop_band: bool = False) -> tuple[bytes, int, int, int] | None:
     """总量超预算时，对最大的一张再降一档；已是阶梯末档返回 None。"""
     next_index = candidate_index + 1
     if next_index >= len(LADDER):
         return None
-    return build_one(raw_path, next_index)
+    return build_one(raw_path, next_index, crop_band)
 
 
 def write_ts(rows: list[dict]) -> None:
@@ -135,7 +148,7 @@ def write_ts(rows: list[dict]) -> None:
     )
     lines.append(" *")
     lines.append(f" * 菜名 → 本地实物图 id（nNNN = src/assets/images/dishes/named/nNNN.webp，共 {len(rows)} 张）。")
-    lines.append(" * 构建：中心裁方 → 288×288 → webp（单张 ≤18KB）；来源为按菜名检索的 Bing 图片实拍，")
+    lines.append(" * 构建：中心裁方 → 288×288 → webp（单张 ≤18KB）；来源为按菜名检索的实拍图（Bing/360/百度），")
     lines.append(" * 仅演示用途，清单见 deliverables/qa-acceptance/v8/manifest_raw.json。")
     lines.append(" * 9 个爬图跑偏的菜名**不在此表**，由 dishImage.ts 回落 art 品类图（gen-*）。")
     lines.append(" */")
@@ -169,14 +182,15 @@ def update_readme(rows: list[dict], skipped: list[dict]) -> None:
     lines.append(
         f"按 200 个菜名逐菜配实物照：**{len(rows)} 张** `dishes/named/nNNN.webp`"
         f"（`n000`–`n199` 编号 = 菜名清单索引，跳过 9 个 fallback 索引），"
-        f"合计约 **{total / 1024:.0f}KB**（单张 {min_row['bytes'] / 1024:.1f}KB–{max_row['bytes'] / 1024:.1f}KB，≤18KB）。"
+        f"合计约 **{total / 1024:.0f}KB**（单张 {min_row['bytes'] / 1024:.1f}KB–{max_row['bytes'] / 1024:.1f}KB，≤18KB）；"
+        "其中 110 张为去水印处理（裁去底部 8.5% 水印带），另有 24 张带水印/广告字样/一图多名的图片已重新检索替换。"
     )
     lines.append("")
     lines.append("| 项 | 值 |")
     lines.append("|---|---|")
     lines.append("| 生成脚本 | `scripts/build-named-assets.py`（重跑见 `scripts/README.md`） |")
-    lines.append("| 原料（外部） | `D:\\外卖平台\\v8-dish\\manifest_raw.json` + `raw/<file>`（Bing 图片按菜名检索） |")
-    lines.append("| 尺寸/质量 | 中心裁方 → 288×288 → webp quality 60（>18KB 自动降档 q50/256px…） |")
+    lines.append("| 原料（外部） | `D:\\外卖平台\\v8-dish\\manifest_raw.json` + `raw/<file>`（按菜名检索实拍图：首轮 Bing，v8-r2 复检替换 24 张走 360/百度图片） |")
+    lines.append("| 尺寸/质量 | `cropBand` 来源先裁底部 8.5% 水印带（昵图网 nximg 110 张）→ 中心裁方 → 288×288 → webp quality 60（>18KB 自动降档 q50/256px…） |")
     lines.append(f"| 张数/总量 | {len(rows)} 张 / {total} 字节（单张最大 {max_row['bytes']} 字节 = n{max_row['i']:03d}） |")
     lines.append("| 代码映射 | `src/constants/dishNamedImages.ts`（自动生成，勿手改） |")
     lines.append("| 来源披露 | 完整 URL 清单见 `deliverables/qa-acceptance/v8/manifest_raw.json` |")
@@ -190,7 +204,7 @@ def update_readme(rows: list[dict], skipped: list[dict]) -> None:
     lines.append("")
     lines.append("**别名**：运营位菜名 `珍珠奶茶（中杯）` → 正名 `珍珠奶茶`（`n042`），见 `DISH_NAME_ALIASES`。")
     lines.append("")
-    lines.append("**合规声明**：191 张实物照来自 Bing 图片按菜名检索的公开图片（URL 见上表清单），仅作本项目演示/教学素材；")
+    lines.append("**合规声明**：191 张实物照来自公开图片检索（URL 见上表清单），已裁去图库水印并替换带广告字样的图片，仅作本项目演示/教学素材；")
     lines.append("版权归原作者，如需商用请替换为自有素材（替换后重跑 `scripts/build-named-assets.py`，零代码改动）。")
     lines.append("")
     lines.append(end_marker)
@@ -225,7 +239,8 @@ def main() -> None:
         raw_path = RAW_DIR / str(entry.get("file") or "")
         if not raw_path.is_file():
             sys.exit(f"缺少原始图：{raw_path}（索引 {i} {name}）")
-        data, side, quality, ladder_idx = build_one(raw_path)
+        crop_band = bool(entry.get("cropBand"))
+        data, side, quality, ladder_idx = build_one(raw_path, 0, crop_band)
         out_path = OUT_DIR / f"n{i:03d}.webp"
         out_path.write_bytes(data)
         built.append(
@@ -239,6 +254,7 @@ def main() -> None:
                 "quality": quality,
                 "ladder": ladder_idx,
                 "src": entry.get("src", ""),
+                "cropBand": crop_band,
                 "raw": str(raw_path),
             }
         )
@@ -258,7 +274,7 @@ def main() -> None:
             print(f"[warn] 已到压缩阶梯末档，总量仍为 {total} 字节（预算 {TOTAL_BUDGET_BYTES}）", file=sys.stderr)
             break
         biggest = max(candidates, key=lambda r: r["bytes"])
-        result = reencode(Path(biggest["raw"]), biggest["ladder"])
+        result = reencode(Path(biggest["raw"]), biggest["ladder"], bool(biggest.get("cropBand")))
         if result is None:  # pragma: no cover
             biggest["ladder"] = len(LADDER)
             continue
