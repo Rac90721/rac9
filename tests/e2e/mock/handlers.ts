@@ -20,14 +20,46 @@ const SEARCH_PRODUCT_SEEDS = [
   { sku_id: 71, sku_name: '标准份', product_id: 8, product_name: '香辣炸鸡', price_cents: 1800, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 18, status: 'ON', image_url: DISH_IMAGES[3] },
 ]
 
-/** 评价种子（v6 R2 D-13：按店轮流 — 用户/正文/评分/点赞随 shopId 变化，标签集合固定 2/2/2/2/1） */
+/**
+ * 评价种子（v7：按该店「现有商品」生成 —— 每条评价引用的菜品必 ∈ 本店菜单）。
+ * - 菜名来源：shopProductNames(shopId) = getV6Shop(shopId).products（与 /shops/{id}/menu 同源）；
+ * - 3 条正文分别引用本店 3 个不同在售商品（主推销位优先从菜单前 5 个里取），杜绝「奶茶店评价出现黄焖鸡」；
+ * - 标签槽位固定：槽 0 = 味道赞/分量足/性价比高；槽 1 = 味道赞/送餐快/包装好；槽 2 = 分量足/送餐快/包装好
+ *   （标签计数仍 2/2/2/2/1，K9 筛选口径不变）；评分/均分/总数口径保持 v6（avg_rating = 店头 rating）。
+ */
 const REVIEW_USERS = ['干饭人小王', '图书馆常驻选手', '匿名用户', '夜宵搭子阿哲', '三食堂常客', '篮球场小李', '实验室小陈']
-const REVIEW_DISHES = ['宫保鸡丁饭', '黄焖鸡米饭', '珍珠奶茶', '麻辣烫', '兰州牛肉面', '脆皮炸鸡', '卤肉饭']
+/** 未知店兜底（不指向任何真实店的菜品，避免跨店错配） */
+const REVIEW_FALLBACK_DISHES = ['招牌套餐', '招牌小食', '招牌饮品']
+
+/** 本店菜单商品名（/shops/{id}/menu 与 /shops/{id}/reviews 的共享数据源：getV6Shop(shopId).products） */
+export function shopProductNames(shopId: number): string[] {
+  const shop = getV6Shop(shopId)
+  return shop ? shop.products.map((p) => p.name) : []
+}
+
 function reviewSeedsOf(shopId: number) {
   const base = dayjs()
-  const pick = (list: string[], offset: number): string => list[(shopId + offset) % list.length]!
+  const names = shopProductNames(shopId)
+  const menu = names.length > 0 ? names : REVIEW_FALLBACK_DISHES
+  const pick = (list: string[], offset: number): string => list[Math.abs(shopId + offset) % list.length]!
+  // 3 条评价各取一个本店商品：槽 0 主推销位限定菜单前 5 个（更贴近「招牌」），槽 1/2 全菜单轮转；尽量不重复
+  const used: string[] = []
+  const takeDish = (seed: number, limit: number): string => {
+    const pool = menu.slice(0, Math.min(Math.max(limit, 1), menu.length))
+    for (let k = 0; k < pool.length; k++) {
+      const candidate = pool[(seed + k) % pool.length]!
+      if (!used.includes(candidate)) {
+        used.push(candidate)
+        return candidate
+      }
+    }
+    const fallback = pool[seed % pool.length]!
+    used.push(fallback)
+    return fallback
+  }
+  const dishes = [takeDish(shopId, 5), takeDish(shopId + 1, menu.length), takeDish(shopId + 2, menu.length)] as const
   const mk = (i: number) => {
-    const dish = pick(REVIEW_DISHES, i)
+    const dish = dishes[i]!
     const user = i === 2 && shopId % 2 === 0 ? '匿名用户' : pick(REVIEW_USERS, i)
     const fast = 15 + ((shopId + i) % 9)
     const imgStart = (shopId + i) % 3
@@ -37,7 +69,8 @@ function reviewSeedsOf(shopId: number) {
         user_id: user === '匿名用户' ? 0 : 100 + ((shopId + i) % 40),
         user_name: user,
         rating: i === 2 ? 3 + (shopId % 2) : 5,
-        content: `这家的${dish}真的很顶！分量足味道赞，微辣刚刚好，米饭也是热的（${shopId} 号店实测）。就是高峰期出餐慢了点，建议错峰下单。`,
+        dish,
+        content: `这家的${dish}真的很顶！分量足味道赞，回购好几次了（${shopId} 号店实测）。就是高峰期出餐慢了点，建议错峰下单。`,
         tags: ['味道赞', '分量足', '性价比高'],
         images: [
           { id: 1, url: REVIEW_IMAGES[imgStart] },
@@ -53,7 +86,8 @@ function reviewSeedsOf(shopId: number) {
         user_id: user === '匿名用户' ? 0 : 120 + ((shopId + i) % 40),
         user_name: user,
         rating: 5,
-        content: `送餐速度很快，从下单到送到楼下只用了 ${fast} 分钟。包装很用心，汤汁一点没洒。味道赞！`,
+        dish,
+        content: `送餐速度很快，从下单到送到楼下只用了 ${fast} 分钟。点的${dish}包装很用心，一点没洒。味道赞！`,
         tags: ['味道赞', '送餐快', '包装好'],
         images: [
           { id: 1, url: REVIEW_IMAGES[(imgStart + 1) % REVIEW_IMAGES.length] },
@@ -67,7 +101,8 @@ function reviewSeedsOf(shopId: number) {
         user_id: 0, // 匿名
         user_name: '匿名用户',
         rating: 3 + (shopId % 2),
-        content: `中规中矩吧，${dish}口味还行，配送费 2 块钱可以接受，就是打包盒有点软，不影响吃。`,
+        dish,
+        content: `中规中矩吧，${dish}口味还行，配送费 2 块钱可以接受，就是打包有点简陋，不影响。`,
         tags: ['分量足', '送餐快', '包装好'],
         images: [],
         likes: 2 + (shopId % 6),
@@ -75,7 +110,6 @@ function reviewSeedsOf(shopId: number) {
       },
     ][i]!
   }
-  // 固定槽位：槽 0 = 味道赞/分量足/性价比高；槽 1 = 味道赞/送餐快/包装好；槽 2 = 分量足/送餐快/包装好
   return [
     { ...mk(0), id: shopId * 1000 + 1 },
     { ...mk(1), id: shopId * 1000 + 2 },
