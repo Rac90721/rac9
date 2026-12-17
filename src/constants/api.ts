@@ -71,4 +71,9 @@ export const API = {
   AGREEMENTS: '/agreements',
   // 图片上传（V4 真实端点；批次 G2 接入；multipart file ≤5MB）
   UPLOADS: '/uploads',
+  // 7 天无理由退货（v6 N-02 契约；页面状态源在 store/return.ts localStorage）
+  RETURNS: '/returns',
+  returnDetail: (id: number) => `/returns/${id}`,
+  returnAdvance: (id: number) => `/returns/${id}/advance`,
+  returnUrge: (id: number) => `/returns/${id}/urge`,
 } as const

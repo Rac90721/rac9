@@ -56,6 +56,41 @@
         <PromiseCard variant="proof" :late="isPromiseLate" :compensate-cents="300" />
       </div>
 
+      <!-- v6 K7：订单详情常显地图卡（商家 → 交付点；有骑手任务时显示骑手 marker） -->
+      <div class="order-detail__block">
+        <MapCard
+          title="配送地图"
+          :subtitle="mapSubtitle"
+          :address="detail.order.deliveryPointName"
+          :height="264"
+          mode="order"
+          :start-lng-lat="mapStart"
+          :end-lng-lat="mapEnd"
+          :rider-lng-lat="mapRider"
+          :sharing="hasRider"
+          :show-rider="hasRider"
+        />
+      </div>
+
+      <!-- v6 K14：本单获得经验（每 1 元 = 10 经验） -->
+      <div class="order-detail__exp">
+        <van-icon name="medal-o" size="14" color="var(--app-color-primary)" />
+        <span>本单 +{{ expGained }} 经验（实付 ¥{{ (detail.order.totalCents / 100).toFixed(2) }}）· 当前 LV{{ levelProgress.level }} {{ levelProgress.name }}（{{ levelProgress.exp }} 经验）</span>
+      </div>
+
+      <!-- v6 K15：7 天无理由退货入口（仅 RETAIL 已签收 ≤7 天；食品类给替代文案） -->
+      <div v-if="existingReturn || returnEligibility.ok || showFoodReturnHint" class="order-detail__block">
+        <button v-if="existingReturn" class="return-entry" type="button" @click="goReturnDetail">
+          查看退货进度 · {{ existingReturnStatus }}
+        </button>
+        <button v-else-if="returnEligibility.ok" class="return-entry" type="button" @click="goReturnApply">
+          7天无理由退货（剩余 {{ returnEligibility.daysLeft ?? 0 }} 天）
+        </button>
+        <button v-else class="return-hint" type="button" @click="goAfterSales">
+          食品类不支持无理由退货，可申请售后 ›
+        </button>
+      </div>
+
       <!-- v5 N3：服务工单入口（带编号的进度时间轴） -->
       <van-cell-group inset title="服务工单">
         <van-cell
@@ -283,6 +318,10 @@ import {
 } from '@/constants/enums'
 import { formatCents, formatTime } from '@/utils/format'
 import { deliveredAtOfTimeline, promiseStateOf, promiseWindowRange } from '@/utils/promise'
+import { expForAmountCents } from '@/utils/level'
+import { RETURN_STATUS_TEXT, canApplyReturn } from '@/utils/return'
+import { useLevelStore } from '@/store/level'
+import { useReturnStore } from '@/store/return'
 import { getRecommendations } from '@/api/recommend'
 import {
   AppState,
@@ -290,6 +329,7 @@ import {
   ContactFloatButton,
   EtaClock,
   LoadingSkeleton,
+  MapCard,
   Money,
   OrderStatusTag,
   PayBreakdownCard,
@@ -308,6 +348,87 @@ const { data: detail, loading, error, refresh } = useRequest(getOrderDetail, {
   defaultParams: [orderId.value],
   refreshDeps: [orderId],
 })
+
+// ---------- v6：地图 / 经验 / 退货准入 ----------
+const levelStore = useLevelStore()
+const returnStore = useReturnStore()
+const levelProgress = computed(() => levelStore.progress)
+
+/** 订单详情内店铺快照坐标 */
+const mapStart = computed(() => {
+  const shop = detail.value?.shop
+  if (!shop || shop.lng == null || shop.lat == null) return null
+  if (!Number.isFinite(shop.lng) || !Number.isFinite(shop.lat)) return null
+  return { lng: shop.lng, lat: shop.lat }
+})
+
+/** 交付点坐标（"lng,lat" 字符串解析） */
+const mapEnd = computed(() => {
+  const raw = detail.value?.order.deliveryPointGeo
+  if (!raw) return null
+  const parts = raw.split(',').map((x) => Number(x.trim()))
+  if (parts.length < 2) return null
+  const [lng, lat] = parts
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null
+  return { lng: lng as number, lat: lat as number }
+})
+
+const hasRider = computed(() => !!detail.value?.deliveryTask)
+const mapRider = computed(() => (hasRider.value ? (mapStart.value ?? mapEnd.value) : null))
+const mapSubtitle = computed(() =>
+  hasRider.value ? '商家 → 交付点 · 骑手位置示意' : '商家 → 交付点',
+)
+
+const expGained = computed(() =>
+  detail.value ? expForAmountCents(detail.value.order.totalCents) : 0,
+)
+
+const deliveredAtMs = computed<number | null>(() => {
+  const event = detail.value?.timeline?.find((e) => e.action === 'DELIVERED')
+  if (!event) return null
+  const ms = new Date(event.createdAt).getTime()
+  return Number.isFinite(ms) ? ms : null
+})
+
+const returnEligibility = computed(() =>
+  canApplyReturn(
+    detail.value
+      ? {
+          id: detail.value.order.id,
+          status: detail.value.order.status,
+          shop: detail.value.shop ?? null,
+          deliveredAt: deliveredAtMs.value,
+        }
+      : null,
+    Date.now(),
+  ),
+)
+
+const existingReturn = computed(() => (detail.value ? returnStore.latestOfOrder(detail.value.order.id) : null))
+const existingReturnStatus = computed(() => {
+  const rec = existingReturn.value
+  return rec ? RETURN_STATUS_TEXT[rec.status] : ''
+})
+
+const showFoodReturnHint = computed(
+  () =>
+    returnEligibility.value.reason === 'FOOD' &&
+    !!detail.value &&
+    ['DELIVERED', 'COMPLETED'].includes(detail.value.order.status),
+)
+
+function goReturnApply(): void {
+  if (detail.value) void router.push(`/student/return-apply/${detail.value.order.id}`)
+}
+
+function goReturnDetail(): void {
+  const rec = existingReturn.value
+  if (rec) void router.push(`/student/return-detail/${rec.id}`)
+}
+
+function goAfterSales(): void {
+  if (detail.value) void router.push(`/student/after-sales/${detail.value.order.id}`)
+}
 
 const showSkeleton = computed(() => loading.value && !detail.value)
 const showError = computed(() => error.value !== null && !detail.value)
@@ -524,6 +645,18 @@ function goBack(): void {
     padding: var(--app-space-3) var(--app-space-3) 0;
   }
 
+  &__exp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: var(--app-space-3) var(--app-space-3) 0;
+    padding: var(--app-space-2) var(--app-space-3);
+    border-radius: var(--app-radius-lg);
+    color: var(--app-color-primary-deep);
+    font-size: var(--app-font-xs);
+    background: var(--app-color-primary-soft);
+  }
+
   &__countdown {
     color: var(--app-color-text-2);
     font-size: var(--app-font-sm);
@@ -697,5 +830,32 @@ function goBack(): void {
     color: var(--app-color-text-3);
     font-size: var(--app-font-xs);
   }
+}
+
+.return-entry,
+.return-hint {
+  display: block;
+  width: 100%;
+  padding: var(--app-space-3) var(--app-space-4);
+  border: none;
+  border-radius: var(--app-radius-xl);
+  font-size: var(--app-font-md);
+  font-weight: var(--app-font-weight-bold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.return-entry {
+  color: #fff;
+  background: var(--app-gradient-primary);
+  box-shadow: var(--app-shadow-primary);
+  margin-bottom: var(--app-space-2);
+}
+
+.return-hint {
+  color: var(--app-color-text-2);
+  font-size: var(--app-font-sm);
+  background: var(--app-color-bg-card);
+  box-shadow: var(--app-shadow-card-2);
 }
 </style>

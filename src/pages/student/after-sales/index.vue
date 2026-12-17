@@ -2,6 +2,21 @@
   <div class="aftersale-page">
     <van-nav-bar title="申请售后" left-arrow fixed placeholder @click-left="goBack" />
 
+    <!-- v6 K15：7 天无理由退货入口（仅便利店零售；食品类给替代文案） -->
+    <div v-if="orderLoaded" class="aftersale-page__return">
+      <button
+        v-if="returnCheck.ok"
+        class="aftersale-page__return-entry"
+        type="button"
+        @click="goReturnApply"
+      >
+        7 天无理由退货（仅便利店零售）· 剩余 {{ returnCheck.daysLeft ?? 0 }} 天
+      </button>
+      <p v-else class="aftersale-page__return-hint">
+        {{ returnCheck.reason === 'FOOD' ? '食品类不支持无理由退货，可申请售后' : '当前订单不在 7 天无理由退货范围，可申请售后' }}
+      </p>
+    </div>
+
     <!-- 售后类型（单选） -->
     <van-cell-group inset title="售后类型">
       <van-cell
@@ -53,11 +68,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { AFTER_SALE_TYPE_TEXT, AfterSaleType } from '@/constants/enums'
 import { useTicketStore } from '@/store/ticket'
+import { useRequest } from '@/api/useRequest'
+import { getOrderDetail } from '@/api/order'
+import { canApplyReturn } from '@/utils/return'
 
 const router = useRouter()
 const route = useRoute()
@@ -75,6 +93,37 @@ const typeOptions = (Object.values(AfterSaleType) as AfterSaleType[]).map((value
   value,
   text: AFTER_SALE_TYPE_TEXT[value],
 }))
+
+// ---------- v6：7 天无理由退货准入（仅 RETAIL 已签收 ≤7 天） ----------
+const { data: orderDetail, run: loadOrderDetail } = useRequest(getOrderDetail, { manual: true })
+watch(
+  () => route.params.orderId,
+  (value) => {
+    const id = Number(value ?? 0)
+    if (id > 0) void loadOrderDetail(id, { silent: true })
+  },
+  { immediate: true },
+)
+const orderLoaded = computed(() => !!orderDetail.value)
+const returnCheck = computed(() => {
+  const detail = orderDetail.value
+  if (!detail) return { ok: false, reason: 'UNKNOWN' as const }
+  const deliveredEvent = detail.timeline?.find((e) => e.action === 'DELIVERED')
+  const deliveredAt = deliveredEvent ? new Date(deliveredEvent.createdAt).getTime() : null
+  return canApplyReturn(
+    {
+      id: detail.order.id,
+      status: detail.order.status,
+      shop: detail.shop ?? null,
+      deliveredAt: Number.isFinite(deliveredAt) ? deliveredAt : null,
+    },
+    Date.now(),
+  )
+})
+
+function goReturnApply(): void {
+  void router.push(`/student/return-apply/${orderId}`)
+}
 
 const fileList = ref<Array<{ url: string; file?: File }>>([])
 
@@ -108,6 +157,34 @@ function goBack(): void {
 .aftersale-page {
   min-height: 100vh;
   background: var(--app-color-bg-page);
+
+  &__return {
+    margin: var(--app-space-3) var(--app-space-3) 0;
+  }
+
+  &__return-entry {
+    width: 100%;
+    padding: var(--app-space-3) var(--app-space-4);
+    border: none;
+    border-radius: var(--app-radius-xl);
+    color: #fff;
+    font-size: var(--app-font-md);
+    font-weight: var(--app-font-weight-bold);
+    text-align: left;
+    background: var(--app-gradient-primary);
+    box-shadow: var(--app-shadow-primary);
+    cursor: pointer;
+  }
+
+  &__return-hint {
+    margin: 0;
+    padding: var(--app-space-3) var(--app-space-4);
+    border-radius: var(--app-radius-xl);
+    color: var(--app-color-text-2);
+    font-size: var(--app-font-sm);
+    background: var(--app-color-bg-card);
+    box-shadow: var(--app-shadow-card-2);
+  }
 
   &__upload {
     padding: var(--app-space-3) var(--app-space-4);
