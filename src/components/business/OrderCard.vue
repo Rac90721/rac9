@@ -1,5 +1,10 @@
 <template>
-  <div class="order-card" role="button" @click="emit('click', order)">
+  <div
+    class="order-card"
+    :class="statusBandOf(order.status)"
+    role="button"
+    @click="emit('click', order)"
+  >
     <!-- 顶行：档口名 + 状态标签 -->
     <div class="order-card__head">
       <span class="order-card__shop app-ellipsis">{{ shopName ?? `档口 #${order.shopId}` }}</span>
@@ -62,14 +67,54 @@ const actions = computed(() => orderActionsOf(props.order.status))
 function onAction(action: OrderAction): void {
   emit('action', { key: action.key, order: props.order })
 }
+
+/** 左侧 3px 状态色带（v5 美化 · 只加样式不改文案/结构） */
+function statusBandOf(status: string): string {
+  if (status === 'PENDING_PAYMENT') return 'order-card--pending'
+  if (
+    status === 'PENDING_ACCEPT' ||
+    status === 'PREPARING' ||
+    status === 'READY_FOR_PICKUP' ||
+    status === 'DELIVERING'
+  ) {
+    return 'order-card--delivering'
+  }
+  return 'order-card--done'
+}
 </script>
 
 <style scoped lang="scss">
 .order-card {
-  padding: var(--app-space-3) var(--app-space-4);
+  position: relative;
+  padding: var(--app-space-3) var(--app-space-4) var(--app-space-3) var(--app-space-5);
   background: var(--app-color-bg-card);
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--app-radius-xl);
+  box-shadow: var(--app-shadow-card-2);
+  overflow: hidden;
   cursor: pointer;
+
+  // 状态色带（左 3px）：待付款=橙 / 配送中=蓝 / 完成=灰
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: var(--app-color-text-4);
+  }
+
+  &--pending::before {
+    background: var(--app-color-amber);
+  }
+
+  &--delivering::before {
+    background: var(--app-color-info);
+  }
+
+  &--done::before {
+    background: var(--app-color-text-4);
+  }
 
   &:active {
     opacity: 0.85;

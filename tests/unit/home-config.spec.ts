@@ -49,7 +49,9 @@ describe('Banner 配置：完整性校验', () => {
   it('图片为本地素材或 Unsplash HTTPS 直链（四期任务二：本地图命中取打包资产，缺失回退远程；失败由 AppImage 插画兜底）', () => {
     for (const banner of HOME_BANNERS) {
       expect(banner.imageUrl).toBeTruthy()
-      const isLocalAsset = banner.imageUrl.startsWith('/assets/')
+      // v5：本地素材命中时返回打包后资产路径（dev/vitest 为 `/src/assets/**`，build 为 `/assets/**`）
+      const isLocalAsset =
+        banner.imageUrl.startsWith('/assets/') || banner.imageUrl.startsWith('/src/assets/')
       const isRemote = /^https:\/\/images\.unsplash\.com\//.test(banner.imageUrl)
       expect(isLocalAsset || isRemote).toBe(true)
       if (isRemote) {

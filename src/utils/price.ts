@@ -82,3 +82,27 @@ export function diffToMinOrder(totalCents: number, minOrderCents: number): numbe
   if (!Number.isInteger(minOrderCents) || minOrderCents <= 0) return 0
   return totalCents >= minOrderCents ? 0 : minOrderCents - totalCents
 }
+
+/** 起售价候选（只需要价格；状态/可售由调用方先过滤） */
+export interface PriceCandidate {
+  priceCents: number
+}
+
+/**
+ * 起售价（分）：**过滤 0 元规格项**后取最小价（v5 F4 根因修复）。
+ *
+ * 背景：多规格商品的 `skus` 里混着「去冰 / 少冰 / 正常冰」这类 0 元加价项，
+ * 直接 `min(priceCents)` 会把菜品行算成 `¥0.00`（用户看到的假价格）。
+ * 口径：只取 `priceCents > 0` 的有效规格；全部为 0（或都非法）时回退原最小价；
+ * 空数组返回 0。
+ */
+export function startingPriceCents(skus: ReadonlyArray<PriceCandidate>): number {
+  if (!Array.isArray(skus) || skus.length === 0) return 0
+  const prices = skus
+    .map((sku) => sku?.priceCents)
+    .filter((price): price is number => Number.isInteger(price) && price >= 0)
+  if (prices.length === 0) return 0
+  const paid = prices.filter((price) => price > 0)
+  const pool = paid.length > 0 ? paid : prices
+  return Math.min(...pool)
+}

@@ -130,6 +130,9 @@
       <van-button plain round block type="danger" @click="onLogout">退出登录</van-button>
     </div>
 
+    <!-- v5：版本可见（US-15） -->
+    <p class="user-page__version">rac9 v{{ appVersion }} · Mock 演示版</p>
+
     <!-- 客服通道弹层（批次 4：GET /support 真实数据；失败降级空态可取消） -->
     <van-action-sheet
       v-model:show="contactSheetShow"
@@ -208,6 +211,9 @@ const profileBackground = computed(() => {
 function goProfileEdit(): void {
   void router.push('/student/user/profile-edit')
 }
+
+/** v5：版本号（与 package.json 的 version 保持同步；我的页底部可见） */
+const appVersion = '5.0.0'
 
 interface GridEntry {
   key: string
@@ -528,6 +534,14 @@ void membership.load()
   &__logout {
     margin-top: var(--app-space-8);
     padding: 0 var(--app-space-4);
+  }
+
+  // v5：版本号（页脚小字）
+  &__version {
+    margin: var(--app-space-4) 0 0;
+    color: var(--app-color-text-4);
+    font-size: var(--app-font-xs);
+    text-align: center;
   }
 
   &__member-active {

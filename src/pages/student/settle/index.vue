@@ -113,19 +113,29 @@
       <van-cell
         is-link
         :title="selectedCoupon ? selectedCoupon.name : '选择优惠券'"
-        :label="selectedCoupon ? '已减 ' + formatCents(couponDiscountCents) : '暂无可用优惠券'"
+        :label="selectedCoupon ? '已减 ' + formatCents(couponDiscountCents) : couponRowLabel"
         @click="couponSheetShow = true"
       >
         <template #value>
           <span v-if="selectedCoupon" class="settle-page__discount">-{{ formatCents(couponDiscountCents) }}</span>
-          <span v-else class="settle-page__hint">{{ ownedCoupons.length > 0 ? `${ownedCoupons.length} 张可用` : '去领券' }}</span>
+          <span v-else class="settle-page__hint">{{ couponRowValue }}</span>
         </template>
       </van-cell>
     </van-cell-group>
 
+    <!-- v5 N5 + 签名件：超时必赔规则摘要 + 到楼时刻 -->
+    <div class="settle-page__promise-row">
+      <PromiseCard variant="rule" :compensate-cents="300" />
+      <EtaClock
+        class="settle-page__eta"
+        compact
+        :eta-minutes="settleEtaMinutes"
+        :delivery-point-name="activePoint?.name ?? null"
+      />
+    </div>
+
     <!-- 费用明细 -->
-    <van-cell-group inset title="费用明细">
-      <van-cell title="商品小计">
+    <van-cell-group inset title="费用明细">      <van-cell title="商品小计">
         <template #value><Money :cents="quote?.itemAmountCents ?? cart.totalCents" size="md" /></template>
       </van-cell>
       <van-cell title="打包费">
@@ -227,8 +237,9 @@ import { useHistoryStore } from '@/store/history'
 import { useHomeStore } from '@/store/home'
 import { useMembershipStore } from '@/store/membership'
 import { errorMessage } from '@/utils/error'
+import { etaMinutesFromWindow } from '@/utils/eta'
 import { calcTotalWithMemberFee, recommendAddOns } from '@/utils/pricing'
-import { bestCouponFor, ownedCouponsOf } from '@/utils/coupon'
+import { bestCouponFor, ownedCouponsOf, usableCouponsOf } from '@/utils/coupon'
 import { remarkTagsOf } from '@/utils/preference'
 import { usePreferenceStore } from '@/store/preference'
 import { useBadgeStore } from '@/store/badge'
@@ -239,8 +250,10 @@ import {
   BottomBar,
   CouponSelectSheet,
   DeliveryPointSheet,
+  EtaClock,
   FulfillSwitch,
   Money,
+  PromiseCard,
   TimeSlotPicker,
 } from '@/components'
 import type { DeliverySlot, ShopSku } from '@/types/browse'
@@ -450,6 +463,19 @@ const { data: couponsData, run: loadCoupons } = useRequest(getCoupons, { manual:
 /** 已领取未使用券（含不可用，弹层置灰展示；批次 2：后端四态语义，仅 OWNED 可抵扣） */
 const ownedCoupons = computed<Coupon[]>(() => ownedCouponsOf(couponsData.value?.coupons ?? []))
 
+// ---------- v5 R2 D-11：券行文案自洽（无可用券时不能同时写「N 张可用」） ----------
+/** 当前商品小计（报价优先，报价未到时用购物车合计） */
+const couponItemAmountCents = computed(() => quote.value?.itemAmountCents ?? cart.totalCents)
+/** 可用券（已领 + 满足门槛） */
+const usableCoupons = computed<Coupon[]>(() => usableCouponsOf(ownedCoupons.value, couponItemAmountCents.value))
+const couponRowLabel = computed(() =>
+  usableCoupons.value.length > 0 ? `有 ${usableCoupons.value.length} 张可用，点此选择` : '暂无可用优惠券',
+)
+const couponRowValue = computed(() => {
+  if (usableCoupons.value.length > 0) return `${usableCoupons.value.length} 张可用`
+  return ownedCoupons.value.length > 0 ? '未达门槛' : '去领券'
+})
+
 // ---------- 会员（批次 B-4：免配送费，演示级） ----------
 const membership = useMembershipStore()
 
@@ -471,6 +497,12 @@ const payableTotalCents = computed(() => {
   const base = quote.value?.totalCents ?? cart.totalCents
   const discount = pricing.value.couponDiscountCents + pricing.value.deliveryDiscountCents
   return discount > 0 ? base - discount : base
+})
+
+/** v5 签名件：结算页到楼时刻（按所选时段末端推演；无时段用默认 25 分钟） */
+const settleEtaMinutes = computed(() => {
+  const remain = etaMinutesFromWindow(selectedSlot.value?.timeWindow ?? null, Date.now())
+  return remain === null ? 25 : Math.max(1, remain)
 })
 
 /** 用户是否已手动选择/取消过券（手动后不再自动改选） */
@@ -590,6 +622,27 @@ async function onSubmit(): Promise<void> {
 
   &__section {
     padding: var(--app-space-3) var(--app-space-4) 0;
+  }
+
+  // v5：卡片统一 16 圆角 + 阴影（不改结构与文案）
+  :deep(.van-cell-group--inset) {
+    border-radius: var(--app-radius-xl);
+    box-shadow: var(--app-shadow-card-2);
+    overflow: hidden;
+  }
+
+  // v5：准时宝规则行 + 到楼时刻
+  &__promise-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding: 0 var(--app-space-4);
+    margin-top: var(--app-space-3);
+  }
+
+  &__eta {
+    margin-left: auto;
   }
 
   &__cell-title {

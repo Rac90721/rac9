@@ -5,7 +5,7 @@
  * 数据对齐 V3 后端真实响应契约（snake_case 行 + camelCase 手工字段混用、non_null 语义）。
  */
 import dayjs from 'dayjs'
-import { DISH_IMAGES, REVIEW_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
+import { BANNER_IMAGES, DISH_IMAGES, REVIEW_IMAGES, SHOP_COVERS } from '../../../src/constants/unsplash'
 
 /** 商品搜索种子（批次 1：/search/products 与店内搜索共用，对齐菜单域商品） */
 const SEARCH_PRODUCT_SEEDS = [
@@ -14,6 +14,8 @@ const SEARCH_PRODUCT_SEEDS = [
   { sku_id: 51, sku_name: '中杯', product_id: 5, product_name: '珍珠奶茶', price_cents: 900, shop_id: 1, shop_name: '第一食堂快餐', sellable: 40, status: 'ON', image_url: DISH_IMAGES[5] },
   { sku_id: 61, sku_name: '标准份', product_id: 6, product_name: '黄焖鸡米饭', price_cents: 1500, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 30, status: 'ON', image_url: DISH_IMAGES[3] },
   { sku_id: 62, sku_name: '标准份', product_id: 7, product_name: '麻辣烫', price_cents: 1200, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 20, status: 'ON', image_url: DISH_IMAGES[5] },
+  // v5 F3：补一条「炸鸡」种子（原数据无任何炸鸡商品 → 搜「炸鸡」恒 0 条/商家恒 3 家）
+  { sku_id: 71, sku_name: '标准份', product_id: 8, product_name: '香辣炸鸡', price_cents: 1800, shop_id: 2, shop_name: '二食堂套餐窗口', sellable: 18, status: 'ON', image_url: DISH_IMAGES[3] },
 ]
 
 /** 评价种子（批次 2：/shops/{id}/reviews 与提交评价共用；对齐后端 snake_case 形状） */
@@ -195,18 +197,23 @@ export function handle(
       { id: 2, campus_id: 1, name: '二食堂套餐窗口', status: 'OPEN', image_url: SHOP_COVERS[2], lng: 113.9398, lat: 22.5502, category: 'FOOD', phone: '0755-86010002', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, deliverable: true, reason: '可送' },
       { id: 3, campus_id: 1, name: '校园便利店', status: 'OPEN', image_url: SHOP_COVERS[3], lng: 113.9415, lat: 22.5471, category: 'RETAIL', phone: '0755-86010003', packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, deliverable: true, reason: '可送' },
     ]
-    // 商家搜索：模糊匹配（keyword 包含于店名）
+    // 商家搜索：模糊匹配（keyword 命中店名 **或** 该店任一商品名 → 搜「炸鸡」能出档口）
     const kw = (query.keyword ?? '').trim()
     if (!kw) return allShops
-    return allShops.filter((s) => s.name.includes(kw))
+    return allShops.filter(
+      (s) =>
+        s.name.includes(kw) ||
+        SEARCH_PRODUCT_SEEDS.some((p) => p.shop_id === s.id && p.product_name.includes(kw)),
+    )
   }
   if (method === 'GET' && /^\/api\/v1\/shops\/\d+\/menu$/.test(path)) {
     const shopId = Number(path.match(/shops\/(\d+)/)?.[1] ?? 1)
+    // v5 R2 D-03：菜单域同样下发门店封面（v5 档口 hero 头图数据源；键名对齐 /shops 的 image_url）
     const shop = [
-      { id: 1, name: '第一食堂快餐', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '欢迎光临！出餐高峰期约 15 分钟，请耐心等候～', rating: 4.8, monthly_sales: 326 },
-      { id: 2, name: '二食堂套餐窗口', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '本窗口支持微辣/中辣/特辣，米饭可免费续', rating: 4.6, monthly_sales: 512 },
-      { id: 3, name: '校园便利店', packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, announcement: '24 小时营业，夜宵补给站', rating: 4.9, monthly_sales: 1203 },
-    ][shopId - 1] ?? { id: shopId, name: '档口', packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: null, rating: null, monthly_sales: null }
+      { id: 1, name: '第一食堂快餐', image_url: SHOP_COVERS[1], packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '欢迎光临！出餐高峰期约 15 分钟，请耐心等候～', rating: 4.8, monthly_sales: 326 },
+      { id: 2, name: '二食堂套餐窗口', image_url: SHOP_COVERS[2], packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: '本窗口支持微辣/中辣/特辣，米饭可免费续', rating: 4.6, monthly_sales: 512 },
+      { id: 3, name: '校园便利店', image_url: SHOP_COVERS[3], packing_fee_cents: 0, delivery_fee_cents: 200, min_order_cents: 0, announcement: '24 小时营业，夜宵补给站', rating: 4.9, monthly_sales: 1203 },
+    ][shopId - 1] ?? { id: shopId, name: '档口', image_url: null, packing_fee_cents: 100, delivery_fee_cents: 200, min_order_cents: 1000, announcement: null, rating: null, monthly_sales: null }
     // 二期 1-2：SKU 分组演示（多组联动：辣度/杯型/冰量/加料；真实后端无分组字段时前端降级单组）
     return {
       shop: { ...shop, status: 'OPEN' },
@@ -254,9 +261,10 @@ export function handle(
       // 栏目分组元数据（批次 G2：仅 1 号店有 → 演示 sections 分组；2/3 号店键消失 → 回退 category）
       ...(shopId === 1
         ? {
+            // v5 R2 D-14：一个商品只挂一个栏目（原 5 同时挂「招牌套餐」「饮品」→ 菜单同菜品重复出现）
             sections: [
               { id: 1, name: '招牌套餐', sort: 1, product_ids: [3, 5] },
-              { id: 2, name: '饮品', sort: 2, product_ids: [5] },
+              { id: 2, name: '饮品', sort: 2, product_ids: [4] },
             ],
           }
         : {}),
@@ -348,8 +356,10 @@ export function handle(
   if (method === 'GET' && path === '/api/v1/cms/home') {
     return {
       banners: [
-        { id: 'banner-1', title: '开学季满减风暴', subtitle: '满 20 减 5 · 全场通用', image_url: SHOP_COVERS[1], gradient: ['#FF6B35', '#FF9A3D'], link: '/student/search?keyword=套餐', available: true },
-        { id: 'banner-2', title: '奶茶第二杯半价', subtitle: '下午茶能量补给', image_url: SHOP_COVERS[2], gradient: ['#FF9A3D', '#FFC53D'], link: '/student/search?keyword=奶茶', available: true },
+        // v5 R2 D-03：Banner 改用 banners/banner-*（原用门店封面 → banners 三张素材零生效）
+        { id: 'banner-1', title: '开学季立减', subtitle: '满 20 减 5 · 全场通用', image_url: BANNER_IMAGES.banner1, gradient: ['#FF6B35', '#FF9A3D'], link: '/student/search?keyword=套餐', available: true },
+        { id: 'banner-2', title: '奶茶半价', subtitle: '下午茶能量补给', image_url: BANNER_IMAGES.banner2, gradient: ['#FF9A3D', '#FFC53D'], link: '/student/search?keyword=奶茶', available: true },
+        { id: 'banner-3', title: '夜宵补给', subtitle: '便利店 24 小时营业', image_url: BANNER_IMAGES.banner3, gradient: ['#FF9F43', '#F0719B'], link: '/student/shop/3', available: true },
       ],
       kingkong: [],
     }
@@ -513,22 +523,23 @@ export function handle(
   // ---- 订单查询 ----
   if (method === 'GET' && path === '/api/v1/orders') {
     if (!state.lastOrder) return { items: [], nextCursor: null }
-    return {
-      items: [
-        {
-          id: state.lastOrder.orderId,
-          order_no: state.lastOrder.orderNo,
-          shop_id: 1,
-          status: state.lastOrder.status,
-          total_cents: 1600,
-          biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
-          time_window: '11:00-11:30',
-          take_type: state.lastOrder.takeType,
-          created_at: state.lastOrder.createdAt,
-        },
-      ],
-      nextCursor: null,
-    }
+    const items = [
+      {
+        id: state.lastOrder.orderId,
+        order_no: state.lastOrder.orderNo,
+        shop_id: 1,
+        status: state.lastOrder.status,
+        total_cents: 1600,
+        biz_date: dayjs().add(1, 'day').format('YYYY-MM-DD'),
+        time_window: '11:00-11:30',
+        take_type: state.lastOrder.takeType,
+        created_at: state.lastOrder.createdAt,
+      },
+    ]
+    // v5 F3（G4）：status 条件生效（依赖 adapter 把 config.params 并入 query）
+    const status = (query.status ?? '').trim()
+    if (!status) return { items, nextCursor: null }
+    return { items: items.filter((it) => it.status === status), nextCursor: null }
   }
   if (method === 'GET' && /^\/api\/v1\/orders\/\d+$/.test(path)) {
     const orderId = Number(path.split('/').pop())

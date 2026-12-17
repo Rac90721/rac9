@@ -136,7 +136,8 @@ describe('mock handlers：G2 契约', () => {
       url: string
     }
     expect(result.id).toBeGreaterThan(0)
-    expect(result.url).toMatch(/^https?:\/\//)
+    // v5：上传回显的图源命中本地素材（assets/images）时是资产路径，否则是外链
+    expect(result.url).toMatch(/^(https?:\/\/|\/src\/assets\/|\/assets\/)/)
   })
 })
 

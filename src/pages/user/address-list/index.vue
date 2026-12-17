@@ -4,11 +4,13 @@
 
     <!-- 三态：骨架屏 / 错误重试 / 空态 -->
     <LoadingSkeleton v-if="loading" type="list" :rows="4" />
-    <template v-else-if="loadError">
-      <van-empty image="network" description="网络异常，请检查网络连接">
-        <van-button size="small" type="primary" round @click="loadList">重新加载</van-button>
-      </van-empty>
-    </template>
+    <AppState
+      v-else-if="loadError"
+      type="error"
+      description="网络异常，请检查网络连接"
+      action-text="重新加载"
+      @retry="loadList"
+    />
     <template v-else-if="list.length === 0">
       <EmptyState icon="cart" description="还没有收货地址，添加一个吧" />
     </template>
@@ -54,7 +56,7 @@ import { showConfirmDialog, showToast } from 'vant'
 import { deleteAddress, getAddressList, setDefaultAddress } from '@/api/address'
 import { getCampuses } from '@/api/browse'
 import { maskPhone } from '@/utils/format'
-import { BottomBar, EmptyState, LoadingSkeleton } from '@/components'
+import { AppState, BottomBar, EmptyState, LoadingSkeleton } from '@/components'
 import type { Address } from '@/types/address'
 
 const router = useRouter()

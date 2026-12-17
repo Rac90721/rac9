@@ -25,7 +25,7 @@
 
     <!-- 三态 -->
     <LoadingSkeleton v-if="loading" type="list" :rows="4" />
-    <EmptyState v-else-if="visible.length === 0" icon="chat-o" description="暂无消息" />
+    <AppState v-else-if="visible.length === 0" type="empty" illustration="order" title="暂无消息" description="订单、拼单与优惠券的新动态都会出现在这里" />
 
     <div v-else class="message-center__list">
       <div
@@ -58,7 +58,7 @@ import { useMessageStore } from '@/store/message'
 import { filterMessages } from '@/utils/message'
 import { relativeTime } from '@/utils/format'
 import { MESSAGE_TYPE_TEXT, type MessageItem, type MessageType } from '@/types/message'
-import EmptyState from '@/components/common/EmptyState.vue'
+import AppState from '@/components/common/AppState.vue'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 
 const router = useRouter()

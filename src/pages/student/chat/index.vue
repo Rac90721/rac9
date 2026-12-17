@@ -15,6 +15,8 @@
         </div>
       </template>
       <template #right>
+        <!-- v5 N3：服务工单入口（带编号的时间轴进度） -->
+        <van-icon name="service-o" size="18" aria-label="服务工单" @click="goTicket" />
         <van-icon name="orders-o" size="18" @click="goOrderDetail" />
       </template>
     </van-nav-bar>
@@ -266,6 +268,11 @@ onBeforeUnmount(() => {
 // ---------- 导航 ----------
 function goOrderDetail(): void {
   void router.push(`/student/order-detail/${orderId.value}`)
+}
+
+/** v5 N3：进当前订单的工单时间轴（无工单时页面按订单当场新建） */
+function goTicket(): void {
+  void router.push({ path: '/student/support-ticket', query: { orderId: String(orderId.value) } })
 }
 function goBack(): void {
   void router.back()

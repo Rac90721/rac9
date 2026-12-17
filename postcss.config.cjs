@@ -18,6 +18,11 @@ module.exports = {
         // 不锚定 .vue$：dev 模式 CSS 虚拟模块路径带 ?vue&type=style 后缀，目录级匹配才可靠
         /src[\\/]layouts[\\/](AdminLayout|RiderLayout)/,
         /src[\\/]pages[\\/](admin|rider)[\\/]/,
+        // v5 R2 D-04：设计 token 表不做 px→vw（token 是"绝对字号/间距"的单一事实源）。
+        // 若被转成 vw，admin/rider 这些走固定 px 的桌面端在 1280 宽下引用 token 会放大 3.28×
+        // （--app-font-2xl → 5.128vw），标题 65.6px、页签 45.9px 直接挤爆两栏。
+        // 移动端 390 视口下 1vw == 3.9px，token 保持 px 与原先渲染结果等价，无视觉回归。
+        /src[\\/]styles[\\/]tokens\.css/,
       ],
     },
   },

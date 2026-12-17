@@ -4,9 +4,12 @@
 
     <LoadingSkeleton v-if="showSkeleton" type="detail" />
     <template v-else-if="showError">
-      <van-empty image="network" description="网络异常，请检查网络连接">
-        <van-button size="small" type="primary" round @click="refresh">重新加载</van-button>
-      </van-empty>
+      <AppState
+        type="error"
+        description="网络异常，请检查网络连接"
+        action-text="重新加载"
+        @retry="refresh"
+      />
     </template>
 
     <template v-else-if="detail">
@@ -19,18 +22,53 @@
             {{ countdownText }}
           </span>
         </div>
+        <!-- v5 签名件：到楼时刻（以业务日期承诺窗末端为准，与「配送时段」自洽） -->
+        <EtaClock
+          v-else
+          compact
+          :now="etaBaseMs"
+          :eta-minutes="0"
+          :delivery-point-name="detail.order.deliveryPointName ?? null"
+        />
       </div>
 
-      <!-- 四期 B：准时宝/超时赔付提示 -->
-      <van-notice-bar
-        v-if="isPromiseLate"
-        left-icon="warning-o"
-        :scrollable="false"
-        wrapable
-        text="已超承诺送达时间，可申请超时赔付（演示口径：进入订单售后选择「超时赔付」）"
-        background="var(--app-color-warning-soft, rgba(245,158,11,.12))"
-        color="var(--app-color-warning)"
-      />
+      <!-- v5 签名件 2：出餐站牌（5 站 + 每站 HH:MM + 当前站一句话） -->
+      <div class="order-detail__block">
+        <StationBoard
+          :status="detail.order.status"
+          :task-status="detail.deliveryTask?.status ?? null"
+          :now-ms="stationBaseMs"
+        />
+      </div>
+
+      <!-- v5 N2：实付明细卡（价格构成 / 券为什么能用 / 对比行） -->
+      <div class="order-detail__block">
+        <PayBreakdownCard
+          :item-amount-cents="detail.order.itemAmountCents"
+          :packing-fee-cents="detail.order.packingFeeCents"
+          :delivery-fee-cents="detail.order.deliveryFeeCents"
+          :total-cents="detail.order.totalCents"
+        />
+      </div>
+
+      <!-- v5 N5：准时宝两态凭证（保障中 / 已赔付 · 已到账） -->
+      <div class="order-detail__block">
+        <PromiseCard variant="proof" :late="isPromiseLate" :compensate-cents="300" />
+      </div>
+
+      <!-- v5 N3：服务工单入口（带编号的进度时间轴） -->
+      <van-cell-group inset title="服务工单">
+        <van-cell
+          is-link
+          title="客服工单"
+          label="带编号的进度时间轴 · 30 分钟承诺时效"
+          @click="goSupportTicket"
+        >
+          <template #icon>
+            <van-icon name="service-o" color="var(--app-color-primary)" />
+          </template>
+        </van-cell>
+      </van-cell-group>
 
       <!-- 配送信息 + 收货码 -->
       <van-cell-group inset title="配送信息">
@@ -244,14 +282,20 @@ import {
   timelineActorTextOf,
 } from '@/constants/enums'
 import { formatCents, formatTime } from '@/utils/format'
+import { deliveredAtOfTimeline, promiseStateOf, promiseWindowRange } from '@/utils/promise'
 import { getRecommendations } from '@/api/recommend'
 import {
+  AppState,
   BottomBar,
   ContactFloatButton,
+  EtaClock,
   LoadingSkeleton,
   Money,
   OrderStatusTag,
+  PayBreakdownCard,
+  PromiseCard,
   RecommendRail,
+  StationBoard,
 } from '@/components'
 import type { TimelineEvent } from '@/types/order'
 
@@ -300,16 +344,21 @@ async function onUrge(): Promise<void> {
   }
 }
 
-/** 超时判定：已过承诺送达窗且订单未完成（演示赔付口径） */
-const isPromiseLate = computed(() => {
-  const order = detail.value?.order
-  if (!order?.promiseWindow || isFinished.value) return false
-  const [hh, mm] = order.promiseWindow.split('-')[1]?.split(':').map(Number) ?? []
-  if (!Number.isFinite(hh) || !Number.isFinite(mm)) return false
-  const end = new Date()
-  end.setHours(hh, mm, 0, 0)
-  return Date.now() > end.getTime()
-})
+/**
+ * 超时赔付判定（v5 R2 D-01 修复）：
+ * 以订单 `bizDate` 为基准 + 只有**已送达**才可能判超时 → 下午/晚间打开不会误报「已赔付」。
+ * 判定本身在 utils/promise.ts（纯函数、可单测）。
+ */
+const promiseState = computed(() =>
+  promiseStateOf({
+    bizDate: detail.value?.order.bizDate ?? null,
+    promiseWindow: detail.value?.order.promiseWindow ?? null,
+    timeWindow: detail.value?.order.timeWindow ?? null,
+    status: detail.value?.order.status ?? '',
+    deliveredAt: deliveredAtOfTimeline(detail.value?.timeline ?? null),
+  }),
+)
+const isPromiseLate = computed(() => promiseState.value === 'late')
 
 // ---------- 为你推荐（批次 4：V5 个性化推荐；空/失败整块隐藏，静默不打扰） ----------
 const { data: recommendData, run: recommendRun } = useRequest(getRecommendations, { manual: true })
@@ -392,6 +441,25 @@ function afterSaleStepsOf(status: string): Array<{ key: string; text: string; do
 // ---------- 操作 ----------
 const { reordering, reorder } = useReorder()
 
+/** v5 R2 D-13：详情页时间统一以订单 `bizDate` 的承诺窗为基准（不再拿「今天此刻」硬比） */
+const promiseRange = computed(() =>
+  promiseWindowRange({
+    bizDate: detail.value?.order.bizDate ?? null,
+    promiseWindow: detail.value?.order.promiseWindow ?? null,
+    timeWindow: detail.value?.order.timeWindow ?? null,
+  }),
+)
+/** 到楼时刻基准 = 承诺窗末端（业务日期） */
+const etaBaseMs = computed(() => promiseRange.value.endMs ?? Date.now())
+/** 站牌推演基准 = 配送时段起点（业务日期） */
+const stationBaseMs = computed(() => promiseRange.value.startMs ?? undefined)
+
+/** v5 N3：服务工单入口（工单页按订单聚合，无工单时当场新建） */
+function goSupportTicket(): void {
+  if (!detail.value) return
+  void router.push({ path: '/student/support-ticket', query: { orderId: String(detail.value.order.id) } })
+}
+
 function goPay(): void {
   if (detail.value) void router.push(`/student/pay/${detail.value.order.id}`)
 }
@@ -439,7 +507,7 @@ function goBack(): void {
 <style scoped lang="scss">
 .order-detail {
   min-height: 100vh;
-  padding-bottom: 90px;
+  padding-bottom: 132px; // 底栏 + 悬浮客服钮避让（D-05）
   background: var(--app-color-bg-page);
 
   &__status {
@@ -449,6 +517,11 @@ function goBack(): void {
     padding: var(--app-space-4);
     background: var(--app-color-bg-card);
     border-bottom: 1px solid var(--app-color-border);
+  }
+
+  // v5：站牌 / 明细卡 / 准时宝凭证统一左右留白
+  &__block {
+    padding: var(--app-space-3) var(--app-space-3) 0;
   }
 
   &__countdown {

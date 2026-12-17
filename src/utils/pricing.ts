@@ -62,6 +62,8 @@ export function recommendAddOns(
     (sku) =>
       sku.status === 'ON' &&
       sku.sellable > 0 &&
+      // v5 F4：0 元规格项（去冰/少冰这类加价 0 的选项）不进凑单推荐
+      sku.priceCents > 0 &&
       !excludeSkuIds.has(sku.id),
   )
   const sorted = [...onSale].sort((a, b) => {

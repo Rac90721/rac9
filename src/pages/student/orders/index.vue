@@ -12,20 +12,24 @@
       <LoadingSkeleton v-if="showSkeleton" type="card" />
 
       <!-- 首拉失败重试 -->
-      <template v-else-if="showError">
-        <van-empty image="network" description="网络异常，请检查网络连接">
-          <van-button size="small" type="primary" round @click="loadFirst">重新加载</van-button>
-        </van-empty>
-      </template>
+      <AppState
+        v-else-if="showError"
+        type="error"
+        description="网络异常，请检查网络连接"
+        action-text="重新加载"
+        @retry="loadFirst"
+      />
 
-      <!-- 空态 -->
-      <EmptyState
+      <!-- 空态（v5：统一 AppState 插画，替代裸 van-empty） -->
+      <AppState
         v-else-if="visibleItems.length === 0"
-        icon="order"
+        type="empty"
+        illustration="order"
+        title="还没有订单"
         :description="TABS[activeTabIndex]?.text === '全部' ? '还没有订单，去逛逛档口吧' : '暂无相关订单'"
       >
-        <van-button size="small" type="primary" round @click="goHome">去点单</van-button>
-      </EmptyState>
+        <van-button block round type="primary" @click="goHome">去点单</van-button>
+      </AppState>
 
       <!-- 列表 -->
       <template v-else>
@@ -62,7 +66,7 @@ import { useReorder } from '@/hooks/useReorder'
 import { useShopStore } from '@/store/shop'
 import { isOrderActive, orderStatusTextOf, type OrderActionKey } from '@/constants/enums'
 import { useMessageStore } from '@/store/message'
-import { EmptyState, LoadingSkeleton, OrderCard } from '@/components'
+import { AppState, LoadingSkeleton, OrderCard } from '@/components'
 import type { OrderListItem } from '@/types/order'
 
 const router = useRouter()
@@ -131,7 +135,7 @@ async function loadFirst(): Promise<void> {
   activeVisible.value = PAGE_SIZE
   finished.value = false
   try {
-    await loadMore()
+    await loadMore(true)
   } catch {
     firstError.value = true
   } finally {
@@ -139,7 +143,13 @@ async function loadFirst(): Promise<void> {
   }
 }
 
-async function loadMore(): Promise<void> {
+/**
+ * 加载更多。`initial = true` 表示首屏加载：**失败必须置 firstError**。
+ * v5 R2 D-02：旧实现在此 catch 里静默吞异常，导致断网时 firstError 恒 false →
+ * 页面只显示「还没有订单」空态、没有错误态与重试（K13 要求 abort `/api/v1/**` 后
+ * 出现 `.app-state--error` + 「重新加载」并可恢复）。
+ */
+async function loadMore(initial = false): Promise<void> {
   if (listLoading.value || finished.value) return
   listLoading.value = true
   try {
@@ -159,7 +169,8 @@ async function loadMore(): Promise<void> {
       finished.value = !res.nextCursor
     }
   } catch {
-    // 加载更多失败：静默（Toast 由请求层弹），保留 finished=false 可再次触发
+    // 首屏失败 → 交给错误态；翻页失败 → 静默保留 finished=false 可再次触发
+    if (initial) firstError.value = true
   } finally {
     listLoading.value = false
   }

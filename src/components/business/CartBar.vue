@@ -90,6 +90,7 @@ watch(
   align-items: center;
   padding: var(--app-space-2) var(--app-space-4);
   padding-bottom: calc(var(--app-space-2) + var(--app-safe-bottom));
+  min-height: 56px;
   background: var(--app-color-bg-card);
   border-top: 1px solid var(--app-color-border);
   box-shadow: var(--app-shadow-nav);
@@ -132,6 +133,13 @@ watch(
     min-width: 0;
     flex-direction: column;
     align-items: flex-start;
+
+    // 合计价：22/800 价格红（tabular-nums）
+    :deep(.money) {
+      font-size: var(--app-font-price-xl);
+      font-weight: var(--app-font-weight-price);
+      font-variant-numeric: tabular-nums;
+    }
   }
 
   &__fee-text {
@@ -147,7 +155,13 @@ watch(
   &__checkout {
     flex-shrink: 0;
     min-width: 104px;
+    height: 44px;
     margin-left: var(--app-space-3);
+    border: none;
+    border-radius: var(--app-radius-pill);
+    font-weight: var(--app-font-weight-bold);
+    background: var(--app-gradient-primary);
+    box-shadow: var(--app-shadow-primary);
   }
 }
 </style>

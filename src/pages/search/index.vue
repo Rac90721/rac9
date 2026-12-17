@@ -12,9 +12,24 @@
           autofocus
           background="transparent"
           @search="onSearchSubmit"
+          @focus="onSearchFocus"
         />
       </template>
     </van-nav-bar>
+
+    <!-- v5 N6：输入联想（≤5 条，本地热词 + 名称包含匹配；点击直达结果） -->
+    <div v-if="suggestVisible" class="search-page__suggest">
+      <button
+        v-for="word in suggestions"
+        :key="word"
+        class="search-page__suggest-item"
+        type="button"
+        @click="onPickWord(word)"
+      >
+        <van-icon name="search" size="14" color="var(--app-color-text-3)" />
+        <span class="search-page__suggest-text">{{ word }}</span>
+      </button>
+    </div>
 
     <!-- 初始态：搜索历史 + 热门搜索 -->
     <template v-if="keyword.trim() === ''">
@@ -65,14 +80,54 @@
       <!-- 商家 Tab：后端 keyword 模糊搜索 -->
       <template v-if="activeTab === 0">
         <LoadingSkeleton v-if="shopLoading" type="card" />
-        <van-empty v-else-if="shopError !== null" image="network" description="网络异常，请检查网络连接">
-          <van-button size="small" type="primary" round @click="retrySearch">重新加载</van-button>
-        </van-empty>
-        <EmptyState
-          v-else-if="shopResults.length === 0"
-          icon="search"
-          :description="`没有找到与「${keyword.trim()}」相关的档口`"
+        <AppState
+          v-else-if="shopError !== null"
+          type="error"
+          description="网络异常，请检查网络连接"
+          action-text="重新加载"
+          @retry="retrySearch"
         />
+        <div v-else-if="shopResults.length === 0" class="search-empty">
+          <AppState
+            type="empty"
+            illustration="search"
+            title="没找到这个档口"
+            :description="`没有找到与「${keyword.trim()}」相关的档口，换个关键词或点下面的热搜试试`"
+          />
+          <div class="search-empty__hot">
+            <div class="search-empty__hot-title">试试这些热搜</div>
+            <div class="search-empty__chips">
+              <span
+                v-for="word in emptyHotWords"
+                :key="word"
+                class="search-empty__chip"
+                role="button"
+                @click="onPickWord(word)"
+              >
+                {{ word }}
+                <em v-if="hotTagOf(word)" class="search-empty__badge">{{ hotTagOf(word) }}</em>
+              </span>
+            </div>
+          </div>
+          <div class="search-empty__guess">
+            <div class="search-empty__guess-title">猜你想吃</div>
+            <div class="search-empty__guess-list">
+              <div
+                v-for="item in guessCards"
+                :key="item.id"
+                class="search-empty__guess-item"
+                role="button"
+                @click="goShop(item.shopId)"
+              >
+                <span class="search-empty__guess-img">
+                  <AppImage :src="item.imageUrl || undefined" :alt="item.name" />
+                </span>
+                <span class="search-empty__guess-name app-ellipsis">{{ item.name }}</span>
+                <Money :cents="item.priceCents" size="sm" color="price" />
+              </div>
+            </div>
+          </div>
+        </div>
         <div v-else class="search-page__list">
           <ShopCard
             v-for="shop in shopResults"
@@ -96,14 +151,54 @@
       <!-- 商品 Tab：后端 /search/products（批次 1：替代本地全量菜单索引） -->
       <template v-else>
         <LoadingSkeleton v-if="productLoading" type="list" :rows="5" />
-        <van-empty v-else-if="productError !== null" image="network" description="网络异常，请检查网络连接">
-          <van-button size="small" type="primary" round @click="retrySearch">重新加载</van-button>
-        </van-empty>
-        <EmptyState
-          v-else-if="productResults.length === 0"
-          icon="search"
-          :description="`没有找到与「${keyword.trim()}」相关的商品`"
+        <AppState
+          v-else-if="productError !== null"
+          type="error"
+          description="网络异常，请检查网络连接"
+          action-text="重新加载"
+          @retry="retrySearch"
         />
+        <div v-else-if="productResults.length === 0" class="search-empty">
+          <AppState
+            type="empty"
+            illustration="search"
+            title="没找到这道菜"
+            :description="`没有找到与「${keyword.trim()}」相关的商品，换个关键词或点下面的热搜试试`"
+          />
+          <div class="search-empty__hot">
+            <div class="search-empty__hot-title">试试这些热搜</div>
+            <div class="search-empty__chips">
+              <span
+                v-for="word in emptyHotWords"
+                :key="word"
+                class="search-empty__chip"
+                role="button"
+                @click="onPickWord(word)"
+              >
+                {{ word }}
+                <em v-if="hotTagOf(word)" class="search-empty__badge">{{ hotTagOf(word) }}</em>
+              </span>
+            </div>
+          </div>
+          <div class="search-empty__guess">
+            <div class="search-empty__guess-title">猜你想吃</div>
+            <div class="search-empty__guess-list">
+              <div
+                v-for="item in guessCards"
+                :key="item.id"
+                class="search-empty__guess-item"
+                role="button"
+                @click="goShop(item.shopId)"
+              >
+                <span class="search-empty__guess-img">
+                  <AppImage :src="item.imageUrl || undefined" :alt="item.name" />
+                </span>
+                <span class="search-empty__guess-name app-ellipsis">{{ item.name }}</span>
+                <Money :cents="item.priceCents" size="sm" color="price" />
+              </div>
+            </div>
+          </div>
+        </div>
         <div v-else class="search-page__list">
           <div
             v-for="item in productResults"
@@ -148,18 +243,21 @@ import { useRequest } from '@/api/useRequest'
 import { getShopList } from '@/api/browse'
 import { getHotWords, searchProducts } from '@/api/search'
 import { useHistoryStore } from '@/store/history'
-import { HOT_KEYWORDS } from '@/constants/search-config'
+import { HOT_KEYWORDS, hotTagOf } from '@/constants/search-config'
+import { GUESS_LIKE_ITEMS } from '@/constants/home-config'
 import {
   addSearchHistory,
   clearSearchHistory,
+  guessFoodOf,
   hotWordsOf,
   readSearchHistory,
+  suggestOf,
   writeSearchHistory,
 } from '@/utils/search'
 import { resolveImageUrl } from '@/utils/image'
 import {
   AppImage,
-  EmptyState,
+  AppState,
   HighlightText,
   LoadingSkeleton,
   Money,
@@ -192,6 +290,7 @@ async function onSearchSubmit(): Promise<void> {
 /** 记录历史 + 触发结果查询（商家 + 商品双端） */
 async function commitSearch(word: string): Promise<void> {
   submittedWord.value = word
+  suggestOpen.value = false
   history.value = addSearchHistory(history.value, word)
   writeSearchHistory(history.value)
   historyStore.recordSearch(word) // 三期批次 A：统一历史管理镜像（原搜索页历史不动）
@@ -221,6 +320,47 @@ const { data: hotData } = useRequest(
 )
 
 const hotWords = computed(() => hotWordsOf(hotData.value, HOT_KEYWORDS))
+
+// ---------- v5 N6：空结果兜底（热词 chips ≥3 + 猜你想吃 3 卡） ----------
+/** 空态热词（取热词池前 4 个，保证 chips ≥3） */
+const emptyHotWords = computed<string[]>(() => {
+  const fromHot = hotWords.value.map((h) => h.keyword)
+  return Array.from(new Set([...fromHot, '奶茶', '炸鸡', '麻辣烫'])).slice(0, 4)
+})
+
+/** 猜你想吃（3 张商品卡，点击进店） */
+const guessCards = computed(() => guessFoodOf(GUESS_LIKE_ITEMS, 3))
+
+// ---------- v5 N6：输入联想（≤5 条，250ms 防抖 + 本地热词/名称包含匹配） ----------
+const suggestWord = ref('')
+/** 联想面板开关：输入即开、提交/点选即关（避免与自动搜索的 300ms 防抖互相打架） */
+const suggestOpen = ref(false)
+const syncSuggestWord = useDebounceFn((word: string) => {
+  suggestWord.value = word
+}, 250)
+
+watch(keyword, (value) => {
+  const word = value.trim()
+  // v5 R2 D-07：只有「正在输入（与已提交词不同）」才弹联想；带词直达结果时面板不滞留同屏
+  suggestOpen.value = word !== '' && word !== submittedWord.value
+  void syncSuggestWord(word)
+})
+
+/** 重新聚焦输入框时才再次弹出联想（带词直达结果后的默认态保持收起） */
+function onSearchFocus(): void {
+  const word = keyword.value.trim()
+  if (word !== '' && word !== submittedWord.value) suggestOpen.value = true
+}
+
+const suggestions = computed<string[]>(() => {
+  const pool = [
+    ...shopResults.value.map((s) => s.name),
+    ...productResults.value.map((p) => p.productName),
+  ]
+  return suggestOf(suggestWord.value, pool, 5)
+})
+
+const suggestVisible = computed(() => suggestOpen.value && suggestions.value.length > 0)
 
 // ---------- 商家搜索（后端 keyword；防抖 500ms） ----------
 const activeTab = ref(0)
@@ -268,14 +408,14 @@ function retrySearch(): void {
   if (word) void commitSearch(word)
 }
 
-// 输入防抖：500ms 后自动搜索（避免逐字请求）
+// 输入防抖：300ms 后自动搜索（避免逐字请求；v5 从 500ms 收紧到 300ms）
 const debouncedSearch = useDebounceFn(async (word: string) => {
   submittedWord.value = word
   await Promise.all([
     shopSearchRun({ keyword: word }, { silent: true }),
     runProductSearch(word),
   ])
-}, 500)
+}, 300)
 
 watch(keyword, (value) => {
   const word = value.trim()
@@ -305,6 +445,19 @@ function onPickProduct(item: ProductSearchItem): void {
 function goBack(): void {
   void router.back()
 }
+
+// 路由复用（同页换关键词，如首页金刚区再次跳搜索）：按 query 重新搜索
+watch(
+  () => route.query.keyword,
+  (value) => {
+    if (typeof value !== 'string') return
+    const word = value.trim()
+    if (!word || word === submittedWord.value) return
+    keyword.value = word
+    activeTab.value = 0
+    void commitSearch(word)
+  },
+)
 
 onMounted(() => {
   // 外部入口带词（金刚区/搜索框跳转）：直接搜索
@@ -417,6 +570,117 @@ onMounted(() => {
   &__product-shop {
     margin-bottom: 4px;
     color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
+  }
+
+  // v5 N6：输入联想下拉（≤5 条）
+  &__suggest {
+    margin: 0 var(--app-space-3) var(--app-space-2);
+    padding: var(--app-space-1) 0;
+    border-radius: var(--app-radius-lg);
+    background: var(--app-color-bg-card);
+    box-shadow: var(--app-shadow-card-2);
+  }
+
+  &__suggest-item {
+    display: flex;
+    align-items: center;
+    gap: var(--app-space-2);
+    width: 100%;
+    padding: 8px var(--app-space-3);
+    border: none;
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-md);
+    text-align: left;
+    background: transparent;
+    cursor: pointer;
+
+    &:active {
+      background: var(--app-color-primary-soft-2);
+    }
+  }
+
+  &__suggest-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// v5 N6：空结果兜底（插画 + 主动作文案 + 热词 chips + 猜你想吃）
+.search-empty {
+  padding-bottom: var(--app-space-6);
+
+  &__hot,
+  &__guess {
+    margin: 0 var(--app-space-4) var(--app-space-3);
+    padding: var(--app-space-3);
+    border-radius: var(--app-radius-xl);
+    background: var(--app-color-bg-card);
+    box-shadow: var(--app-shadow-card-2);
+  }
+
+  &__hot-title,
+  &__guess-title {
+    margin-bottom: var(--app-space-2);
+    color: var(--app-color-text-1);
+    font-size: var(--app-font-md);
+    font-weight: var(--app-font-weight-bold);
+  }
+
+  &__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--app-space-2);
+  }
+
+  &__chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-radius: var(--app-radius-pill);
+    color: var(--app-color-primary-deep);
+    font-size: var(--app-font-sm);
+    background: var(--app-color-primary-soft-2);
+    cursor: pointer;
+  }
+
+  &__badge {
+    padding: 0 5px;
+    border-radius: var(--app-radius-sm);
+    color: #fff;
+    font-size: 10px;
+    font-style: normal;
+    line-height: 15px;
+    background: var(--app-color-price);
+  }
+
+  &__guess-list {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--app-space-2);
+  }
+
+  &__guess-item {
+    min-width: 0;
+    cursor: pointer;
+  }
+
+  &__guess-img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    margin-bottom: 4px;
+    border-radius: var(--app-radius-img);
+    overflow: hidden;
+  }
+
+  &__guess-name {
+    display: block;
+    color: var(--app-color-text-1);
     font-size: var(--app-font-xs);
   }
 }

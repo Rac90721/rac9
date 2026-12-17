@@ -16,10 +16,12 @@
       </div>
 
       <div class="dish-item__info">
-        <div class="dish-item__name app-ellipsis-2">{{ dish.name }}</div>
+        <div class="dish-item__name app-ellipsis">{{ dish.name }}</div>
         <div v-if="description" class="dish-item__desc app-ellipsis">{{ description }}</div>
         <div class="dish-item__bottom">
           <Money :cents="dish.priceCents" size="md" color="price" />
+          <!-- 多规格：起售价（有效 SKU 最低价，0 元规格项不进菜品行，见 utils/price startingPriceCents） -->
+          <span v-if="hasSpecs" class="dish-item__unit">起</span>
           <span v-if="sellable > 0" class="dish-item__stock">剩 {{ sellable }} 件</span>
         </div>
       </div>
@@ -121,15 +123,15 @@ const addDisabled = computed(() => soldOut.value || props.quantity >= max.value)
   &__img {
     position: relative;
     flex-shrink: 0;
-    width: 80px;
-    height: 80px;
+    width: 88px;
+    height: 88px;
     margin-right: var(--app-space-3);
 
     img,
     svg {
       width: 100%;
       height: 100%;
-      border-radius: var(--app-radius-md);
+      border-radius: var(--app-radius-img);
     }
 
     img {
@@ -158,8 +160,8 @@ const addDisabled = computed(() => soldOut.value || props.quantity >= max.value)
 
   &__name {
     color: var(--app-color-text-1);
-    font-size: var(--app-font-md);
-    font-weight: var(--app-font-weight-medium);
+    font-size: 15px;
+    font-weight: var(--app-font-weight-bold);
   }
 
   &__desc {
@@ -170,8 +172,21 @@ const addDisabled = computed(() => soldOut.value || props.quantity >= max.value)
 
   &__bottom {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     margin-top: var(--app-space-2);
+
+    // 价格 18/800 红
+    :deep(.money) {
+      font-size: var(--app-font-xl);
+      font-weight: var(--app-font-weight-price);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  &__unit {
+    margin-left: 2px;
+    color: var(--app-color-text-3);
+    font-size: var(--app-font-xs);
   }
 
   &__stock {
@@ -189,11 +204,12 @@ const addDisabled = computed(() => soldOut.value || props.quantity >= max.value)
   }
 
   &__btn {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     padding: 0;
     border: none;
     border-radius: 50%;
@@ -201,8 +217,17 @@ const addDisabled = computed(() => soldOut.value || props.quantity >= max.value)
     line-height: 1;
     cursor: pointer;
 
+    // 命中区扩到 ≥44×44（视觉 26px，拇指可点）
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -9px;
+    }
+
     &:active {
       opacity: 0.8;
+      transform: scale(0.9);
+      transition: transform var(--app-dur-press) var(--app-ease-spring);
     }
 
     &--add {

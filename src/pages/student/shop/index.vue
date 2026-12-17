@@ -4,6 +4,16 @@
 
     <!-- 店头（二期 1-2：公告 + 评分 + 月售；无数据优雅占位） -->
     <div v-if="menu" class="menu-page__shop">
+      <!-- v5：头图 16:9 + 主色渐变遮罩（遮罩压住图底，店名/评分卡上浮） -->
+      <div class="menu-page__hero">
+        <AppImage :src="menu.shop.imageUrl ?? undefined" :alt="menu.shop.name">
+          <template #fallback>
+            <div class="menu-page__hero-fallback" />
+          </template>
+        </AppImage>
+        <span class="menu-page__hero-mask" />
+      </div>
+      <div class="menu-page__shop-body">
       <div class="menu-page__shop-name-row">
         <span class="menu-page__shop-name app-ellipsis">{{ menu.shop.name }}</span>
         <span v-if="shopPromotionText" class="menu-page__promotion">{{ shopPromotionText }}</span>
@@ -41,6 +51,7 @@
         color="var(--app-color-primary-deep)"
         class="menu-page__notice"
       />
+      </div>
     </div>
 
     <!-- 店内搜索（批次 1：GET /shops/{id}/products/search，结果点按直接加购） -->
@@ -49,9 +60,12 @@
     <!-- 三态 -->
     <LoadingSkeleton v-if="showSkeleton" type="detail" />
     <template v-else-if="showError">
-      <van-empty image="network" description="网络异常，请检查网络连接">
-        <van-button size="small" type="primary" round @click="refresh">重新加载</van-button>
-      </van-empty>
+      <AppState
+        type="error"
+        description="网络异常，请检查网络连接"
+        action-text="重新加载"
+        @retry="refresh"
+      />
     </template>
     <EmptyState
       v-else-if="groups.length === 0"
@@ -169,11 +183,14 @@ import { useRequest } from '@/api/useRequest'
 import { getShopMenu } from '@/api/browse'
 import { getToken } from '@/utils/auth-token'
 import { promotionTagOf } from '@/utils/coupon'
+import { startingPriceCents } from '@/utils/price'
 import { useCartStore, type CartLine } from '@/store/cart'
 import { useGroupStore } from '@/store/group'
 import { useHistoryStore } from '@/store/history'
 import { productCategoryTextOf } from '@/constants/enums'
 import {
+  AppImage,
+  AppState,
   CartBar,
   CartPopup,
   DishItem,
@@ -325,12 +342,13 @@ const groups = computed<Group[]>(() => {
   }))
 })
 
-/** 菜品条目展示用的代表规格：多规格取最低价（在售优先） */
+/** 菜品条目展示用的代表规格：多规格取**有效**起售价（v5 F4：0 元规格项不进菜品行） */
 function dishOf(entry: GroupEntry): { id: number; name: string; priceCents: number } {
   const onSale = entry.skus.filter((s) => s.status === 'ON' && s.sellable > 0)
   const pool = onSale.length > 0 ? onSale : entry.skus
-  const cheapest = pool.reduce((min, s) => (s.priceCents < min.priceCents ? s : min))
-  return { id: cheapest.id, name: entry.product.name, priceCents: cheapest.priceCents }
+  const priceCents = startingPriceCents(pool)
+  const cheapest = pool.find((s) => s.priceCents === priceCents) ?? pool[0]
+  return { id: cheapest.id, name: entry.product.name, priceCents }
 }
 
 /** 展示用可售量：多规格取最大可售 */
@@ -593,6 +611,43 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .menu-page {
+  &__hero {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    margin: 0 var(--app-space-3) var(--app-space-2);
+    border-radius: var(--app-radius-xl);
+    overflow: hidden;
+    background: var(--app-gradient-primary);
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+  }
+
+  &__hero-fallback {
+    width: 100%;
+    height: 100%;
+    background: var(--app-gradient-primary);
+  }
+
+  // 主色渐变遮罩（压暗图底 → 店名/评分卡可读）
+  &__hero-mask {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgb(0 0 0 / 6%) 0%, rgb(0 0 0 / 34%) 100%);
+    pointer-events: none;
+  }
+
+  &__shop-body {
+    position: relative;
+    margin-top: -14px;
+    padding: var(--app-space-3) var(--app-space-4) 0;
+    border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
+    background: var(--app-color-bg-card);
+  }
+
   display: flex;
   min-height: 100vh;
   flex-direction: column;
@@ -710,7 +765,7 @@ onBeforeUnmount(() => {
     position: relative;
     flex: 1;
     overflow-y: auto;
-    padding-bottom: 140px; // 预留购物车条高度
+    padding-bottom: 180px; // 预留购物车条 + 悬浮拼单入口高度（D-05）
     background: var(--app-color-bg-card);
     box-sizing: border-box;
   }
@@ -738,13 +793,15 @@ onBeforeUnmount(() => {
   // 拼单入口（三期批次 C：悬浮于购物车条上方，避免被 CartBar 遮挡）
   &__group-entry {
     position: fixed;
-    left: var(--app-space-4);
-    bottom: calc(76px + env(safe-area-inset-bottom));
+
+    // v5 R2 D-05：悬浮入口移到右侧并收窄，避免压住左侧分组标题与菜品行
+    right: var(--app-space-3);
+    bottom: calc(80px + env(safe-area-inset-bottom));
     z-index: 20;
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 8px 16px;
+    padding: 7px 12px;
     border: none;
     border-radius: var(--app-radius-xl);
     color: #fff;

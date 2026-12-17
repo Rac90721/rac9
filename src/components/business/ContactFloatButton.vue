@@ -1,7 +1,7 @@
 <template>
-  <button class="contact-float" type="button" @click="onClick">
-    <van-icon name="service-o" size="22" />
-    <span class="contact-float__text">联系商家</span>
+  <button class="contact-float" type="button" aria-label="联系商家" @click="onClick">
+    <van-icon name="service-o" size="20" />
+    <span class="contact-float__text">客服</span>
   </button>
 </template>
 
@@ -27,19 +27,23 @@ function onClick(): void {
 <style scoped lang="scss">
 .contact-float {
   position: fixed;
-  right: var(--app-space-4);
-  bottom: 110px;
+  right: var(--app-space-3);
+  bottom: 136px;
   z-index: 90;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px 16px;
+  justify-content: center;
+  gap: 2px;
+  width: 46px;
+  height: 46px;
   border: none;
-  border-radius: var(--app-radius-xl);
+  border-radius: 50%;
   color: #fff;
-  font-size: var(--app-font-sm);
-  background: var(--app-color-primary);
-  box-shadow: 0 6px 16px rgba(255, 107, 53, 0.4);
+  font-size: 10px;
+  line-height: 1;
+  background: var(--app-gradient-primary);
+  box-shadow: var(--app-shadow-primary);
   cursor: pointer;
 
   &:active {

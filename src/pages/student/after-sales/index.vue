@@ -54,14 +54,17 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { AFTER_SALE_TYPE_TEXT, AfterSaleType } from '@/constants/enums'
+import { useTicketStore } from '@/store/ticket'
 
 const router = useRouter()
+const route = useRoute()
+const ticketStore = useTicketStore()
 
-// 联调时从路由取订单号：const orderId = Number(useRoute().params.orderId)
-// 用于 POST /orders/{orderId}/after-sales（接口已存在，静态阶段仅提示）
+/** 订单 id（路由参数：/student/after-sales/:orderId） */
+const orderId = Number(route.params.orderId ?? 0) || 0
 
 const form = ref<{ type: AfterSaleType; reason: string }>({
   type: AfterSaleType.OUT_OF_STOCK,
@@ -81,14 +84,19 @@ function onUploadPlaceholder(): void {
   fileList.value = fileList.value.filter((f) => typeof f.url === 'string' && f.url !== '')
 }
 
+/** v5 N3：提交即生成本地工单（带编号 + 30 分钟承诺时效）→ 进工单时间轴页 */
 function onSubmitPlaceholder(): void {
-  // 后端接口已存在：POST /orders/{id}/after-sales {type, reason} + Idempotency-Key
-  // 联调时接入 api/aftersale.ts 即可（静态阶段仅提示）
   if (!form.value.reason.trim()) {
     showToast('请填写问题描述')
     return
   }
-  showToast('等待后端接口（联调阶段接入 POST /orders/{id}/after-sales）')
+  const ticket = ticketStore.createTicket({
+    orderId,
+    type: AFTER_SALE_TYPE_TEXT[form.value.type] ?? form.value.type,
+    reason: form.value.reason.trim(),
+  })
+  showToast(`已受理，工单号 ${ticket.ticketNo}`)
+  void router.push(`/student/support-ticket/${ticket.id}`)
 }
 
 function goBack(): void {

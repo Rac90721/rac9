@@ -4,9 +4,12 @@
 
     <LoadingSkeleton v-if="showSkeleton" type="detail" />
     <template v-else-if="showError">
-      <van-empty image="network" description="网络异常，请检查网络连接">
-        <van-button size="small" type="primary" round @click="refreshDetail">重新加载</van-button>
-      </van-empty>
+      <AppState
+        type="error"
+        description="网络异常，请检查网络连接"
+        action-text="重新加载"
+        @retry="refreshDetail"
+      />
     </template>
 
     <template v-else-if="detail">
@@ -18,6 +21,14 @@
           <div v-if="distanceEtaText" class="track-page__promise">{{ distanceEtaText }}</div>
           <div v-else-if="promiseWindow" class="track-page__promise">预计 {{ promiseWindow }} 送达</div>
           <div v-else-if="finished" class="track-page__promise">{{ statusText }}</div>
+          <!-- v5 签名件：到楼时刻 -->
+          <EtaClock
+            class="track-page__eta"
+            compact
+            :now="etaBaseMs"
+            :eta-minutes="0"
+            :delivery-point-name="detail.order.deliveryPointName ?? null"
+          />
         </div>
       </div>
 
@@ -39,13 +50,22 @@
           />
         </div>
 
+        <!-- v5 签名件 2：出餐站牌（地图正下方，5 站 + 每站 HH:MM + 当前站一句话） -->
+        <div class="track-page__section">
+          <StationBoard
+            :status="detail.order.status"
+            :task-status="tracking?.taskStatus ?? detail.deliveryTask?.status ?? null"
+            :now-ms="stationBaseMs"
+          />
+        </div>
+
         <!-- 骑手信息卡（V3：详情 deliveryTask.rider 已下发学生端；未派单时占位态） -->
         <div class="track-page__section">
           <RiderCard
             :name="rider?.name ?? null"
-            :phone="rider?.phone ?? null"
             :avatar="rider?.avatar ?? null"
             :status-text="riderCardStatus"
+            :order-id="detail.order.id"
           />
         </div>
 
@@ -143,8 +163,17 @@ import { showToast } from 'vant'
 import { useDeliveryTrack } from '@/hooks/useDeliveryTrack'
 import { useShopStore } from '@/store/shop'
 import { formatTime } from '@/utils/format'
+import { promiseWindowRange } from '@/utils/promise'
 import { parseGeoString } from '@/utils/geo'
-import { AmapRoute, ContactFloatButton, LoadingSkeleton, RiderCard } from '@/components'
+import {
+  AmapRoute,
+  AppState,
+  ContactFloatButton,
+  EtaClock,
+  LoadingSkeleton,
+  RiderCard,
+  StationBoard,
+} from '@/components'
 
 const route = useRoute()
 const router = useRouter()
@@ -218,8 +247,7 @@ const distanceEtaText = computed(() => {
   return minutes ? `距您还有 ${metersText} · 约 ${minutes} 分钟送达` : `距您还有 ${metersText}`
 })
 
-/** 骑手卡片状态文案 */
-const riderCardStatus = computed(() => {
+/** 骑手卡片状态文案 */const riderCardStatus = computed(() => {
   const status = tracking.value?.taskStatus ?? detail.value?.deliveryTask?.status ?? ''
   const text: Record<string, string> = {
     ASSIGNED: '等待骑手确认接单',
@@ -229,6 +257,19 @@ const riderCardStatus = computed(() => {
   }
   return text[status] ?? '等待派单'
 })
+
+/** v5 R2 D-13：跟踪页时间与「配送时段」同基准（订单 bizDate 的承诺窗），不再出现两套时刻 */
+const promiseRange = computed(() =>
+  promiseWindowRange({
+    bizDate: detail.value?.order.bizDate ?? null,
+    promiseWindow: detail.value?.order.promiseWindow ?? null,
+    timeWindow: detail.value?.order.timeWindow ?? null,
+  }),
+)
+/** 到楼时刻基准 = 承诺窗末端（业务日期） */
+const etaBaseMs = computed(() => promiseRange.value.endMs ?? Date.now())
+/** 站牌推演基准 = 配送时段起点（业务日期） */
+const stationBaseMs = computed(() => promiseRange.value.startMs ?? undefined)
 
 async function onCallShop(): Promise<void> {
   // V3 shop.phone 已返回：从门店缓存取号拨出（H5 tel: 链接）；无号降级提示
@@ -251,6 +292,9 @@ function goBack(): void {
 <style scoped lang="scss">
 .track-page {
   min-height: 100vh;
+
+  // v5 R2 D-05：底部留白，悬浮客服钮不压住「联系档口」与卡片刻度
+  padding-bottom: 96px;
   background: var(--app-color-bg-page);
 
   &__head {
