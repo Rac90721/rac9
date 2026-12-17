@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createMockState, handle, shopProductNames } from '../e2e/mock/handlers'
 import { getV6Shop, getV6Shops } from '../e2e/mock/seed-v6'
+import { resolveDishArt } from '@/constants/dishImage'
 
 /**
  * v7：评价按「每家店现有商品」生成（用户实测反馈：评价要与本店商品一致）。
@@ -15,6 +16,7 @@ interface ReviewRow {
   content: string
   tags: string[]
   user_name: string
+  images: Array<{ id: number; url: string }>
 }
 
 interface ReviewResult {
@@ -45,6 +47,8 @@ describe('v7 评价按店：56 家店全量契约', () => {
         expect(own, `${shop.id} ${shop.name} → 「${review.dish}」必须在本店菜单`).toContain(review.dish)
         expect(review.content, `${shop.id} 正文应引用 ${review.dish}`).toContain(review.dish)
         expect(review.content.trim().length).toBeGreaterThan(10)
+        // v7 R2 F-09：去掉内部编号尾巴（「（N 号店实测）」）
+        expect(review.content, `${shop.id} 评价不应带内部店号`).not.toMatch(/号店实测|档口 #/)
       }
       // 至少引用 1 个本店商品（3 条各引用 1 个且尽量不重复）
       expect(result.reviews.every((r) => own.some((n) => r.content.includes(n)))).toBe(true)
@@ -87,6 +91,21 @@ describe('v7 评价按店：56 家店全量契约', () => {
         products: Array<{ name: string }>
       }
       expect(menu.products.map((p) => p.name)).toEqual(shopProductNames(shopId))
+    }
+  })
+
+  it('F-09：首条评价首图 = 该条 dish 对应的本地 gen-* 图；服务型评价仍用通用晒图', () => {
+    for (const shop of shops) {
+      const result = reviewsOf(shop.id)
+      const first = result.reviews[0]!
+      expect(first.images.length, `${shop.id} 首条评价应有图`).toBeGreaterThanOrEqual(1)
+      const art = resolveDishArt(first.dish, shop.kind)
+      expect(first.images[0]!.url, `${shop.id} 首图应命中 gen-${art}`).toContain(`gen-${art}`)
+      expect(first.images[0]!.url).not.toMatch(/misc\/review|dish-[345]|guess-|shop-/)
+      // 服务型评价（第 2 条）用通用晒图（非菜品图）
+      const service = result.reviews[1]!
+      expect(service.images.length).toBe(2)
+      for (const img of service.images) expect(img.url).not.toContain('gen-')
     }
   })
 })

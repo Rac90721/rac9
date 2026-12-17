@@ -63,7 +63,7 @@ export const FLASH_SALE_ITEMS: FlashSaleItem[] = [
     originalPriceCents: 1800,
     flashPriceCents: 1290,
     totalStock: 100,
-    soldCount: 100, // 售罄演示：置灰 + 防超卖提示
+    soldCount: 76, // v7 R2 F-08：初始可抢（原 100/100 一进来即「已抢光」，真实用户误以为活动结束；售罄逻辑仍由 utils/flash 覆盖）
     shopId: 2,
   },
   {

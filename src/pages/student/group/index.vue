@@ -72,6 +72,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
+import { getShopList } from '@/api/browse'
 import { useCartStore } from '@/store/cart'
 import { useGroupStore } from '@/store/group'
 import { groupStatusTextOf } from '@/utils/group'
@@ -82,19 +83,35 @@ const group = useGroupStore()
 
 const roomCode = ref('')
 
+/** v7 R2 F-03：shopId → 真实店名缓存（房名不再写死「档口 #id」） */
+const shopNames = ref<Record<number, string>>({})
+
+async function resolveShopName(shopId: number): Promise<string> {
+  if (shopNames.value[shopId]) return shopNames.value[shopId]!
+  try {
+    const list = await getShopList(undefined, { silent: true })
+    const next: Record<number, string> = { ...shopNames.value }
+    for (const shop of list) next[shop.id] = shop.name
+    shopNames.value = next
+  } catch {
+    // 接口不可用 → 回退档口编号
+  }
+  return shopNames.value[shopId] ?? `档口 #${shopId}`
+}
+
 const recentRoom = computed(() => group.myRooms[0] ?? null)
 
-function onCreate(): void {
+async function onCreate(): Promise<void> {
   if (cart.lines.length === 0) {
     showToast('购物车为空，先去档口加购再发起拼单')
     void router.push('/student/home')
     return
   }
   const first = cart.lines[0]!
-  const shopName = first.productName ? `档口 #${first.shopId}` : `档口 #${first.shopId}`
+  const shopName = await resolveShopName(first.shopId)
   const room = group.createRoom(
     first.shopId,
-    shopName,
+    `${shopName} 拼单`,
     cart.lines.map((l) => ({
       skuId: l.skuId,
       skuName: l.productName ?? l.skuName,

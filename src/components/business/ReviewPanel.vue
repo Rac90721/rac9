@@ -22,7 +22,10 @@
         </div>
         <div class="review-panel__score-side">
           <van-rate :model-value="result.summary.avgRating ?? 0" readonly allow-half :size="14" color="var(--app-color-warning)" />
-          <span class="review-panel__total">共 {{ result.summary.total }} 条评价</span>
+          <!-- v7 R2 F-04：总数与可见条数说明自洽（后端 total 为该店历史评价总数，当前返回最新 3 条） -->
+          <span class="review-panel__total">
+            共 {{ result.summary.total }} 条评价（仅展示最新 {{ reviews.length }} 条）
+          </span>
         </div>
       </div>
 

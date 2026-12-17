@@ -109,4 +109,11 @@ describe('v7 秒杀配置：4 品配图与菜名同源（禁止再挂 misc/flash
     expect(FLASH_SALE_ITEMS.map((i) => i.flashPriceCents)).toEqual([990, 690, 1290, 1580])
     expect(FLASH_SALE_ITEMS.map((i) => i.originalPriceCents)).toEqual([1500, 1200, 1800, 2200])
   })
+
+  it('F-08：4 卡初始均可抢（soldCount < totalStock，不再一进来「已抢光」）', () => {
+    for (const item of FLASH_SALE_ITEMS) {
+      expect(item.soldCount, `${item.name} 初始售罄？`).toBeLessThan(item.totalStock)
+      expect(item.totalStock - item.soldCount).toBeGreaterThan(0)
+    }
+  })
 })

@@ -23,6 +23,17 @@ function collectErrors(page: Page): string[] {
   return errors
 }
 
+/** 学生密码登录（与 v6-ui 同口径） */
+async function loginStudent(page: Page): Promise<void> {
+  await page.goto('/#/login')
+  await page.getByText('密码登录').click()
+  await page.getByPlaceholder('请输入手机号').fill('13800000001')
+  await page.getByPlaceholder('请输入口令（8 位以上）').fill('student-1-2026')
+  await page.locator('.van-checkbox').click()
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page).not.toHaveURL(/\/login/)
+}
+
 test('首页秒杀：4 卡配图与菜名同源（gen-gongbao/milk-tea/beef-noodle/burger）· 4/4 加载 · 价格正常', async ({
   page,
 }) => {
@@ -129,6 +140,161 @@ test('档口评价按本店商品：101 引用真实菜（宫保鸡丁饭/黄焖
   const all121 = rows121.join(' ')
   expect(all121).toMatch(/珍珠奶茶|柠檬茶|奶盖|果茶|咖啡|拿铁|波霸|奶绿/)
   expect(all121).not.toMatch(/宫保|黄焖鸡|麻辣烫|牛肉面|拉面|炸鸡|卤肉饭|盖饭/)
+
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('R2 F-01/F-11：游客猜你喜欢加购被拦登录；登录后加购成功 + 首页购物车入口可见可点', async ({
+  page,
+}) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+
+  await page.goto('/#/student/home')
+  await expect(page.locator('.home__guess-toggle')).toBeVisible({ timeout: 10_000 })
+  await page.locator('.home__guess-toggle').click()
+  await expect
+    .poll(async () => page.locator('.guess-like__card').count(), { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(6)
+
+  // 游客点 + → 跳登录（不写购物车）
+  await page.locator('.guess-like__add:not([disabled])').first().click()
+  await expect(page).toHaveURL(/\/login\?redirect=/)
+  expect(
+    await page.evaluate(
+      () => (JSON.parse(localStorage.getItem('campus_delivery_cart') ?? '[]') as unknown[]).length,
+    ),
+  ).toBe(0)
+
+  // 登录后回跳首页
+  await page.getByText('密码登录').click()
+  await page.getByPlaceholder('请输入手机号').fill('13800000001')
+  await page.getByPlaceholder('请输入口令（8 位以上）').fill('student-1-2026')
+  await page.locator('.van-checkbox').click()
+  await page.getByRole('button', { name: '登录' }).click()
+  await expect(page).not.toHaveURL(/\/login/)
+  await expect(page.locator('.home__guess-toggle')).toBeVisible({ timeout: 10_000 })
+
+  // 登录后加购 → 首页悬浮购物车 FAB 出现（件数角标 + aria-label）
+  await page.locator('.home__guess-toggle').click()
+  await expect
+    .poll(async () => page.locator('.guess-like__card').count(), { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(6)
+  await page.locator('.guess-like__add:not([disabled])').first().click()
+  const fab = page.locator('.home__cart-fab')
+  await expect(fab).toBeVisible({ timeout: 5_000 })
+  await expect(fab).toHaveAttribute('aria-label', /查看购物车，共 1 件/)
+  await expect(page.locator('.home__cart-fab-count')).toHaveText('1')
+
+  // 点 FAB → 进入结算（购物车）页
+  await fab.click()
+  await expect(page).toHaveURL(/\/student\/settle\/\d+/)
+  await expect(page.locator('.settle-page')).toBeVisible({ timeout: 10_000 })
+
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('R2 F-02/F-06：完整店名搜索首条=本店；类目词「零食」商品 Tab ≥1；不存在词仍空态', async ({
+  page,
+}) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+
+  for (const name of ['二食堂套餐窗口', '夜猫子热干面', '茶小满·奶茶铺']) {
+    await page.goto(`/#/student/search?keyword=${encodeURIComponent(name)}`)
+    const first = page.locator('.search-page__shop').first()
+    await expect(first).toBeVisible({ timeout: 10_000 })
+    await expect(first, `搜「${name}」首条应为本店`).toContainText(name)
+  }
+
+  // 类目词「零食」→ 商品 Tab ≥1
+  await page.goto('/#/student/search?keyword=' + encodeURIComponent('零食'))
+  await expect(page.locator('.van-tab', { hasText: '商品' })).toBeVisible({ timeout: 10_000 })
+  await page.locator('.van-tab', { hasText: '商品' }).click()
+  await expect
+    .poll(async () => page.locator('.search-page__product').count(), { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(1)
+
+  // 不存在词 → 商品仍 0 + 空态兜底
+  await page.goto('/#/student/search?keyword=' + encodeURIComponent('不存在的黑暗料理'))
+  await expect(page.locator('.search-empty')).toBeVisible({ timeout: 10_000 })
+  await page.locator('.van-tab', { hasText: '商品' }).click()
+  await expect.poll(async () => page.locator('.search-page__product').count()).toBe(0)
+
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('R2 F-03/F-07：拼单房名=真实店名（非档口 #id）；拼单记录页进行中房间置顶可见', async ({
+  page,
+}) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+  await loginStudent(page)
+
+  const shop129 = getV6Shop(129)!
+  await page.goto('/#/student/shop/129')
+  await expect(page.locator('.dish-item').first()).toBeVisible({ timeout: 12_000 })
+  await page.waitForTimeout(400)
+  await page.locator('.dish-item__btn--add').first().click()
+  await expect(page.locator('.cart-bar')).toBeVisible()
+
+  await page.goto('/#/student/group')
+  await page.locator('.group-home__entry--primary').click()
+  await expect(page).toHaveURL(/\/student\/group\/[A-Z2-9]{6}/, { timeout: 10_000 })
+  const roomShop = page.locator('.group-room__shop')
+  await expect(roomShop).toContainText(shop129.name)
+  await expect(roomShop).not.toContainText('档口 #')
+
+  // 拼单记录页：刚创建的进行中房间置顶显示 + 「进行中」状态
+  await page.goto('/#/student/group-history')
+  const firstCard = page.locator('.group-history__card').first()
+  await expect(firstCard).toContainText(shop129.name, { timeout: 10_000 })
+  await expect(firstCard).toContainText('进行中')
+
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('R2 F-04/F-05/F-09/F-10/F-12：评价总数自洽 + 首图 gen-*；客服配送费/券/会员话术与真实一致', async ({
+  page,
+}) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+  await loginStudent(page)
+
+  // F-04：评价总数有「仅展示最新 3 条」说明；F-09：首条评价首图 = 菜品 gen-*
+  await page.goto('/#/student/shop/101')
+  await page.locator('.van-tab', { hasText: '评价' }).click()
+  const items = page.locator('.review-panel__item')
+  await expect(items).toHaveCount(3, { timeout: 10_000 })
+  const totalText = (await page.locator('.review-panel__total').innerText())
+    .replace(/\s+/g, ' ')
+    .trim()
+  expect(totalText).toMatch(/共 \d+ 条评价/)
+  expect(totalText).toContain('仅展示最新 3 条')
+  const firstImg = items.first().locator('img').first()
+  expect(await firstImg.getAttribute('src')).toContain('gen-')
+
+  // F-05/F-10/F-12：智能客服
+  await page.goto('/#/student/chat')
+  await expect(page.locator('.cs-quick-reply').first()).toBeVisible({ timeout: 10_000 })
+  const input = page.locator('.chat-page__input')
+  const bubbles = page.locator('.chat-page__bubble--merchant:not(.chat-page__typing)')
+  const ask = async (text: string): Promise<string> => {
+    const before = await bubbles.count()
+    await input.fill(text)
+    await page.getByRole('button', { name: '发送' }).click()
+    await expect.poll(async () => bubbles.count(), { timeout: 8_000 }).toBeGreaterThan(before)
+    return (await bubbles.last().innerText()).replace(/\s+/g, ' ').trim()
+  }
+
+  const fee = await ask('配送费多少')
+  expect(fee).not.toMatch(/满 ?¥?30 ?免配送费/)
+  expect(fee).toMatch(/配送费按店铺收取|费用以店铺页为准/)
+  const coupon = await ask('优惠券怎么用')
+  expect(coupon).not.toMatch(/张优惠券可用：/)
+  const member = await ask('会员多少钱')
+  expect(member).toContain('历史订单')
+  expect(member).not.toContain('上月')
 
   expect(errors, errors.join('\n')).toEqual([])
 })

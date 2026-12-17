@@ -82,10 +82,11 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import AppImage from '@/components/common/AppImage.vue'
 import { useCartStore } from '@/store/cart'
+import { getToken } from '@/utils/auth-token'
 import LoadingSkeleton from '@/components/common/LoadingSkeleton.vue'
 import Money from '@/components/common/Money.vue'
 import { formatCents } from '@/utils/format'
@@ -128,6 +129,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
+const route = useRoute()
 const cart = useCartStore()
 
 // ---------- 曝光上报（IntersectionObserver，每项只报一次） ----------
@@ -214,6 +216,12 @@ function onCardClick(item: GuessLikeItem): void {
 function onAddClick(item: GuessLikeItem, event: MouseEvent): void {
   event.stopPropagation()
   if (item.soldOut) return
+  // v7 R2 F-01：与档口页同口径——游客加购必须先登录（登录后回跳当前页，不静默写购物车）
+  if (!getToken()) {
+    showToast('请先登录')
+    void router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
   const skuId = item.skuId ?? item.id
   const result = cart.add(
     {

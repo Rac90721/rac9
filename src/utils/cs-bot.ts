@@ -138,6 +138,12 @@ export function clockOf(nowMs: number): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
 
+/** 月-日 时:分（v7 R2 N-07：已送达时间带日期，避免隔日订单只看到 HH:mm） */
+export function dateClockOf(nowMs: number): string {
+  const d = new Date(nowMs)
+  return `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${clockOf(nowMs)}`
+}
+
 /** 工单号（GD + yyMMdd + 4 位序号） */
 export function ticketNoAt(nowMs: number, seq = 1): string {
   const d = new Date(nowMs)
@@ -217,7 +223,7 @@ function orderStatusReply(order: CsOrderBrief, ctx: CsContext): CsReply {
   if (terminal) {
     const deliveredAtText =
       order.status === 'DELIVERED' && typeof order.deliveredAt === 'number'
-        ? `（${clockOf(order.deliveredAt)} 送达）`
+        ? `（${dateClockOf(order.deliveredAt)} 送达）`
         : ''
     const label = order.status === 'DELIVERED' ? '已送达' : statusTextOf(order.status)
     return {
@@ -270,7 +276,8 @@ function urgeReply(order: CsOrderBrief, ctx: CsContext, session: CsSession): CsR
   return {
     session: next,
     reply: {
-      text: `已为订单 #${order.orderNo}（${order.shopName}）催单，已通知商家优先处理；5 分钟内无进展将自动升级（${etaPart}）。`,
+      // v7 R2 N-07：去掉嵌套括号（原「（预计…（HH:mm））」）
+      text: `已为订单 #${order.orderNo}（${order.shopName}）催单，已通知商家优先处理；5 分钟内无进展将自动升级。${etaPart}。`,
       quickReplies: CS_QUICK_REPLIES,
       effects: [{ type: 'CREATE_URGE', orderId: order.id, reason: `用户催单：${order.orderNo}` }],
     },
@@ -377,23 +384,30 @@ function couponReply(ctx: CsContext): CsReply {
   }
   const top = [...coupons].sort((a, b) => b.amountCents - a.amountCents)[0]!
   const total = ctx.cart?.totalCents ?? ctx.orders[0]?.totalCents ?? 0
-  const after =
-    total > 0 && total >= top.minOrderCents
-      ? `本单 ${moneyText(total)} 用后 ${moneyText(total - top.amountCents)}`
-      : `本单 ${moneyText(total)} ${top.minOrderCents > 0 ? `满 ${moneyText(top.minOrderCents)} 可用` : '可直接抵扣'}`
+  // v7 R2 F-10：门槛措辞不再自相矛盾（未达门槛明确「未达门槛/还差」，可用时才算减免）
+  const rule =
+    top.minOrderCents > 0 ? `满 ${moneyText(top.minOrderCents)} 可用` : '无门槛可用'
+  let after: string
+  if (total <= 0) {
+    after = `下单结算时自动匹配最优惠一张。`
+  } else if (total >= top.minOrderCents) {
+    after = `本单 ${moneyText(total)} 已达门槛，可用 ${top.name}，预计减 ${moneyText(top.amountCents)} 后实付 ${moneyText(total - top.amountCents)}。`
+  } else {
+    after = `本单 ${moneyText(total)} 未达门槛（还差 ${moneyText(top.minOrderCents - total)}），凑单后可抵扣。`
+  }
   return {
-    text: `你有 ${coupons.length} 张优惠券可用：${top.name}；${after}。`,
+    text: `你有 ${coupons.length} 张优惠券：${top.name}（${rule}）；${after}`,
     quickReplies: CS_QUICK_REPLIES,
   }
 }
 
 function feeReply(ctx: CsContext): CsReply {
   const cart = ctx.cart
+  // v7 R2 F-05：与 /quotes 真实计价一致——配送费按店铺收取，无「满 ¥30 免配送费」规则
+  const feeNote = '配送费按店铺收取，暂无满额免配送费（会员权益以会员页为准）'
   if (cart) {
-    const freeLine =
-      cart.totalCents >= 3000 ? '已满 ¥30 免配送费' : `满 ¥30 免配送费（还差 ${moneyText(Math.max(0, 3000 - cart.totalCents))}）`
     return {
-      text: `本店 ${cart.shopName}：起送 ${moneyText(cart.minOrderCents)} / 打包 ${moneyText(cart.packingFeeCents)} / 配送 ${moneyText(cart.deliveryFeeCents)}；${freeLine}。`,
+      text: `本店 ${cart.shopName}：起送 ${moneyText(cart.minOrderCents)} / 打包 ${moneyText(cart.packingFeeCents)} / 配送 ${moneyText(cart.deliveryFeeCents)}；${feeNote}。`,
       quickReplies: CS_QUICK_REPLIES,
     }
   }
@@ -404,14 +418,14 @@ function feeReply(ctx: CsContext): CsReply {
     ctx.shops.find((s) => s.fees)?.fees
   if (order && fees) {
     return {
-      text: `订单 #${order.orderNo}（${order.shopName}）：起送 ${moneyText(fees.minOrderCents)} / 打包 ${moneyText(fees.packingFeeCents)} / 配送 ${moneyText(fees.deliveryFeeCents)}，本单实付 ${moneyText(order.totalCents)}；满 ¥30 免配送费。`,
+      text: `订单 #${order.orderNo}（${order.shopName}）：起送 ${moneyText(fees.minOrderCents)} / 打包 ${moneyText(fees.packingFeeCents)} / 配送 ${moneyText(fees.deliveryFeeCents)}，本单实付 ${moneyText(order.totalCents)}；${feeNote}。`,
       quickReplies: CS_QUICK_REPLIES,
     }
   }
   if (fees) {
     const s = ctx.shops.find((x) => x.fees)!
     return {
-      text: `${s.name}：起送 ${moneyText(fees.minOrderCents)} / 打包 ${moneyText(fees.packingFeeCents)} / 配送 ${moneyText(fees.deliveryFeeCents)}；满 ¥30 免配送费。`,
+      text: `${s.name}：起送 ${moneyText(fees.minOrderCents)} / 打包 ${moneyText(fees.packingFeeCents)} / 配送 ${moneyText(fees.deliveryFeeCents)}；${feeNote}。`,
       quickReplies: CS_QUICK_REPLIES,
     }
   }
@@ -498,10 +512,11 @@ function memberReply(ctx: CsContext): CsReply {
   const count = ctx.orderCountLastMonth
   const perOrder = count > 0 ? Math.round(count * 2.4) : 0
   const status = ctx.membership.active ? '你已是会员' : '你尚未开通会员'
+  // v7 R2 F-12：按真实订单数措辞（0 单不再说「上月 N 单」；有预置演示单时标明口径）
   const estimate =
     count > 0
-      ? `按你上月 ${count} 单估算可用回约 ¥${perOrder}`
-      : '上月暂无订单，预计可用回 ¥0'
+      ? `你目前共 ${count} 单历史订单（含演示预置单），按月估算可用回约 ¥${perOrder}`
+      : '你目前还没有历史订单，开通后即可享受上述权益'
   return {
     text: `${status}：会员 ${moneyText(price)}/月，每月 6 张无门槛券 + 9 折 + 免配送；${estimate}。`,
     quickReplies: ['去开通会员', '优惠券怎么用', '转人工'],
@@ -568,7 +583,7 @@ export function replyTo(input: string, ctx: CsContext, session: CsSession): CsRe
         return {
           session: { ...session, intent },
           reply: {
-            text: `你还没有订单，去首页挑一家档口下单吧～（会员 ${moneyText(ctx.membership.priceCents)}/月，满 ¥30 免配送费）`,
+            text: `你还没有订单，去首页挑一家档口下单吧～（会员 ${moneyText(ctx.membership.priceCents)}/月，可免配送费）`,
             quickReplies: CS_QUICK_REPLIES,
           },
         }
