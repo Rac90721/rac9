@@ -65,14 +65,14 @@
 
 ## v8 一菜一图（named/*.webp · 191 张）
 
-按 200 个菜名逐菜配实物照：**191 张** `dishes/named/nNNN.webp`（`n000`–`n199` 编号 = 菜名清单索引，跳过 9 个 fallback 索引），合计约 **1761KB**（单张 1.9KB–17.8KB，≤18KB）；其中 110 张为去水印处理（裁去底部 8.5% 水印带），另有 24 张带水印/广告字样/一图多名的图片已重新检索替换。
+按 200 个菜名逐菜配实物照：**191 张** `dishes/named/nNNN.webp`（`n000`–`n199` 编号 = 菜名清单索引，跳过 9 个 fallback 索引），合计约 **1727KB**（单张 1.9KB–17.8KB，≤18KB）；其中 107 张为去水印处理（裁去底部 8.5% 水印带），另有 50 张带水印/广告字样/一图多名的图片已在复检中重新检索替换。
 
 | 项 | 值 |
 |---|---|
 | 生成脚本 | `scripts/build-named-assets.py`（重跑见 `scripts/README.md`） |
-| 原料（外部） | `D:\外卖平台\v8-dish\manifest_raw.json` + `raw/<file>`（按菜名检索实拍图：首轮 Bing，v8-r2 复检替换 24 张走 360/百度图片） |
-| 尺寸/质量 | `cropBand` 来源先裁底部 8.5% 水印带（昵图网 nximg 110 张）→ 中心裁方 → 288×288 → webp quality 60（>18KB 自动降档 q50/256px…） |
-| 张数/总量 | 191 张 / 1803718 字节（单张最大 18238 字节 = n140） |
+| 原料（外部） | `D:\外卖平台\v8-dish\manifest_raw.json` + `raw/<file>`（按菜名检索实拍图：首轮 Bing；复检替换 50 张走 360/百度干净图源白名单） |
+| 尺寸/质量 | `cropBand` 来源先裁底部 8.5% 水印带（产物 107 张）→ 中心裁方 → 288×288 → webp quality 60（>18KB 自动降档 q50/256px…） |
+| 张数/总量 | 191 张 / 1768820 字节（单张最大 18238 字节 = n140） |
 | 代码映射 | `src/constants/dishNamedImages.ts`（自动生成，勿手改） |
 | 来源披露 | 完整 URL 清单见 `deliverables/qa-acceptance/v8/manifest_raw.json` |
 

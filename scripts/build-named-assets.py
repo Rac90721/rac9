@@ -8,7 +8,7 @@
 
 输入（**外部素材目录，不在仓库内**，默认 `D:\\外卖平台\\v8-dish`，可用环境变量 V8_DISH_DIR 覆盖）：
     - manifest_raw.json：200 条 {i, name, art, file, src, w, h, ok, cropBand?, ...}（来源 URL + 原始文件）
-    - raw/<file>：按菜名检索下载的原始实拍图（首轮 Bing；v8-r2 复检替换 24 张：360/百度图片）
+    - raw/<file>：按菜名检索下载的原始实拍图（首轮 Bing；复检（r2/r3）替换带水印/广告图，走 360/百度干净图源）
 输出（仓库内，全部可复现）：
     - src/assets/images/dishes/named/n{i:03d}.webp（跳过 9 个 fallback 索引 → 191 张）
         cropBand（昵图网 nximg 来源，底部 8.5% 为水印带）→ 先裁掉水印带
@@ -167,9 +167,10 @@ def write_ts(rows: list[dict]) -> None:
     TS_PATH.write_text("\n".join(lines), encoding="utf-8")
 
 
-def update_readme(rows: list[dict], skipped: list[dict]) -> None:
+def update_readme(rows: list[dict], skipped: list[dict], replaced: int = 0) -> None:
     """更新 README「v8 一菜一图」节（以标记块幂等替换）。"""
     total = sum(r["bytes"] for r in rows)
+    band = sum(1 for r in rows if r.get("cropBand"))
     max_row = max(rows, key=lambda r: r["bytes"])
     min_row = min(rows, key=lambda r: r["bytes"])
     start_marker = "<!-- v8-named-images:start -->"
@@ -183,14 +184,14 @@ def update_readme(rows: list[dict], skipped: list[dict]) -> None:
         f"按 200 个菜名逐菜配实物照：**{len(rows)} 张** `dishes/named/nNNN.webp`"
         f"（`n000`–`n199` 编号 = 菜名清单索引，跳过 9 个 fallback 索引），"
         f"合计约 **{total / 1024:.0f}KB**（单张 {min_row['bytes'] / 1024:.1f}KB–{max_row['bytes'] / 1024:.1f}KB，≤18KB）；"
-        "其中 110 张为去水印处理（裁去底部 8.5% 水印带），另有 24 张带水印/广告字样/一图多名的图片已重新检索替换。"
+        f"其中 {band} 张为去水印处理（裁去底部 8.5% 水印带），另有 {replaced} 张带水印/广告字样/一图多名的图片已在复检中重新检索替换。"
     )
     lines.append("")
     lines.append("| 项 | 值 |")
     lines.append("|---|---|")
     lines.append("| 生成脚本 | `scripts/build-named-assets.py`（重跑见 `scripts/README.md`） |")
-    lines.append("| 原料（外部） | `D:\\外卖平台\\v8-dish\\manifest_raw.json` + `raw/<file>`（按菜名检索实拍图：首轮 Bing，v8-r2 复检替换 24 张走 360/百度图片） |")
-    lines.append("| 尺寸/质量 | `cropBand` 来源先裁底部 8.5% 水印带（昵图网 nximg 110 张）→ 中心裁方 → 288×288 → webp quality 60（>18KB 自动降档 q50/256px…） |")
+    lines.append(f"| 原料（外部） | `D:\\外卖平台\\v8-dish\\manifest_raw.json` + `raw/<file>`（按菜名检索实拍图：首轮 Bing；复检替换 {replaced} 张走 360/百度干净图源白名单） |")
+    lines.append(f"| 尺寸/质量 | `cropBand` 来源先裁底部 8.5% 水印带（产物 {band} 张）→ 中心裁方 → 288×288 → webp quality 60（>18KB 自动降档 q50/256px…） |")
     lines.append(f"| 张数/总量 | {len(rows)} 张 / {total} 字节（单张最大 {max_row['bytes']} 字节 = n{max_row['i']:03d}） |")
     lines.append("| 代码映射 | `src/constants/dishNamedImages.ts`（自动生成，勿手改） |")
     lines.append("| 来源披露 | 完整 URL 清单见 `deliverables/qa-acceptance/v8/manifest_raw.json` |")
@@ -222,9 +223,7 @@ def update_readme(rows: list[dict], skipped: list[dict]) -> None:
 def main() -> None:
     entries = load_manifest()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # 清掉旧产物，避免残留索引
-    for stale in OUT_DIR.glob("n*.webp"):
-        stale.unlink()
+    # 产物文件名由清单索引唯一确定（n000–n199），逐张覆盖写；无需删除旧文件
 
     built: list[dict] = []
     skipped: list[dict] = []
@@ -290,7 +289,8 @@ def main() -> None:
 
     built.sort(key=lambda r: r["i"])
     write_ts(built)
-    update_readme(built, skipped)
+    replaced = sum(1 for e in entries if str(e.get("recrawled", "")).startswith("v8-r"))
+    update_readme(built, skipped, replaced)
 
     total = sum(r["bytes"] for r in built)
     max_row = max(built, key=lambda r: r["bytes"])
