@@ -17,7 +17,14 @@
   --app-color-danger-soft: #fdecee;
   --app-color-info: #4a90e2;
   --app-color-info-soft: #eaf3fc;
-  --app-color-price: #ff4d1c;
+  /* v5 Token v2：价格红（三主题恒定价：#FF3B30，不随 primary 变化） */
+  --app-color-price: #ff3b30;
+  /* v5 Token v2 新增：琥珀（秒杀角标 / 星级 / 进度条）与营销柔底二号 */
+  --app-color-amber: #ffb020;
+  --app-color-primary-soft-2: #fff1ec;
+  /* v5 Token v2 新增：主 CTA 渐变（按压/选中态统一配色） */
+  --app-gradient-primary: linear-gradient(135deg, #ff6b35, #f0562a);
+  --app-gradient-price: linear-gradient(135deg, #ff6b35, #ff3b30);
 
   /* ── 中性色（柔黑系，避免纯黑）── */
   --app-color-text-title: #16181d; /* 大标题强调 */
@@ -41,6 +48,10 @@
   --app-font-weight-regular: 400;
   --app-font-weight-medium: 500;
   --app-font-weight-bold: 700;
+  /* v5 Token v2：价格大字（秒杀价 ≥30px / 800 / 等宽数字） */
+  --app-font-price-xl: 22px;
+  --app-font-price-3xl: 34px;
+  --app-font-weight-price: 800;
 
   /* 价格数字字体：DIN 近似线（无外部字体文件，系统栈降级） */
   --app-font-price: 'DIN Alternate', 'Arial Narrow', 'Helvetica Neue', arial, sans-serif;
@@ -50,6 +61,9 @@
   --app-radius-md: 8px;
   --app-radius-lg: 12px; /* 卡片标准 */
   --app-radius-xl: 16px; /* 大卡/弹层 */
+  /* v5 Token v2 新增（不覆盖旧值语义，避免既有达标页面回退） */
+  --app-radius-img: 14px; /* 菜品图 */
+  --app-radius-pill: 999px; /* 胶囊按钮/标签 */
 
   /* ── 间距 ── */
   --app-space-1: 4px;
@@ -65,6 +79,14 @@
   --app-shadow-card-hover: 0 8px 20px rgb(31 35 41 / 8%), 0 2px 4px rgb(31 35 41 / 5%);
   --app-shadow-popup: 0 12px 32px rgb(31 35 41 / 14%), 0 4px 8px rgb(31 35 41 / 6%);
   --app-shadow-nav: 0 -2px 10px rgb(31 35 41 / 5%);
+  /* v5 Token v2 新增：白卡二号（对齐 0 2px 10px）与主 CTA 彩影 */
+  --app-shadow-card-2: 0 2px 10px rgb(31 35 41 / 6%);
+  --app-shadow-primary: 0 6px 14px rgb(255 107 53 / 28%);
+
+  /* ── 动效（v5 Token v2）── */
+  --app-dur-press: 120ms;
+  --app-dur-enter: 200ms;
+  --app-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* ── 安全区 ── */
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
