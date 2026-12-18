@@ -12,7 +12,7 @@
 [![Vant 4](https://img.shields.io/badge/Vant-4.10-07c160?style=flat-square)](https://vant-ui.github.io/vant/)
 [![TailwindCSS 3](https://img.shields.io/badge/TailwindCSS-3.4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Vitest](https://img.shields.io/badge/Vitest-508_tests-6e9f18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Playwright](https://img.shields.io/badge/Playwright-E2E_42用例（核心链路%2B拼单双页%2B骑手%2B资料隔离）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-E2E_49用例（核心链路%2B拼单双页%2B骑手%2B资料隔离%2B我的页多层选项框）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![TypeScript 0 any](https://img.shields.io/badge/TS-0_any-3178c6?style=flat-square)](https://www.typescriptlang.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-9-f69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io/)
 
@@ -148,9 +148,9 @@ pnpm lint:style       # Stylelint
 pnpm build            # 生产构建（含类型检查）
 ```
 
-## 📌 联调状态（v9.0.0 · Mock 演示版）
+## 📌 联调状态（v10.0.0 · Mock 演示版）
 
-- 版本：`rac9 v9.0.0`（我的页底部可见，`package.json` 同版本）。当前分支 `feat/v9`（基于 `feat/v8`）。
+- 版本：`rac9 v10.0.0`（我的页底部可见，`package.json` 同版本）。当前分支 `feat/v10`（基于 `feat/v9`）。
 - 图片：`src/assets/images/**` 已落地 **224 张素材**——**191 张菜名实物图**（`dishes/named/nNNN.webp`，v8 一菜一图，288×288 webp 单张 ≤18KB，合计约 1736KB）+
   **33 张品类图**（`dishes/gen-*.webp`，含 9 个 fallback 菜名回落 + 店铺/金刚区品类，v6 ImageGen 素材 288×288，合计 ≈326KB）。
   v8 实物图来自公开图片按菜名检索（`deliverables/qa-acceptance/v8/manifest_raw.json` 留全部 URL），已裁去图库水印并替换带广告字样/错配的图片（共替换 50 张、裁水印带 107 张），
@@ -189,6 +189,41 @@ pnpm build            # 生产构建（含类型检查）
 
 
 ---
+
+## 🎉 v10.0.0 · 「我的」页多层选项框（个人信息 / 我的权益 / 记录与服务 / 系统设置 + 独立 我的消息 / 邀请有奖）
+
+- 版本：`rac9 v10.0.0`。分支 `feat/v10`（基于 `feat/v9`）。
+- 背景：用户反馈「我的」页 15 条入口平铺（地址 / 券 / 足迹 / 拼单 / 偏好 / 短语 / 会员 / 工单 / 客服 / 徽章 / 主题 / 设置 / 消息 / 邀请 / 晒单），无层级、找不到东西；要求做成**多层选项框**——个人信息、系统设置做一级选项栏、其下辖内容相关的二级选项栏，且**邀请有奖 与 我的消息 必须单独成一级**。
+- **方案选优（200 模拟用户 · 固定种子 · 真实 dist，非真人调研）**：三套候选方案信息架构完全一致、只比呈现与交互形态 ——
+  **A 手风琴列表 综合 0.8126 胜出**（满意度 3.84 / 任务成功率 90.9% / 首选票 42.5%）；
+  B 一级分段 Tabs 0.7929（3.76 / 90.0% / 32.0%）；C 手风琴 + 二级网格 0.7828（3.75 / 89.4% / 25.5%）。
+  大一与低频人群 B 略高 0.01–0.02，其余切片 A 领先。模拟用户为固定种子生成的合成画像（`sim200.cjs`，`probe.json` 真实 dist 探针 + `sim-result.json` 明细），
+  报告 `deliverables/qa-acceptance/v10/sim/sim-report.md`。
+- 定稿信息架构（6 个一级 / 17 个可点项 = 15 个旧入口 + 个人资料 + 退出登录，**一个不丢**）：
+
+| 一级（顺序） | 形态 | 二级 / 动作（`data-opt-key`） | 右侧值 |
+|---|---|---|---|
+| 我的消息 | 独立一级卡（整卡 1 击） | `message` → `/student/message-center` | 徽标 `未读 2 条`（默认红底，见下）/ `全部已读`（柔底） |
+| 邀请有奖 | 独立一级卡（整卡 1 击） | `invite` → `/student/invite` | 副标「邀请好友 · 双方各得 3 元券包」 |
+| 个人信息 | 折叠一级（`data-opt-group="personal"`） | `profile` 个人资料 → `/student/user/profile-edit`；`address` 我的地址 → `/student/user/address-list`；`preference` 口味偏好 → `/student/user/preference`；`phrases` 快捷短语 → `/student/user/phrases` | — |
+| 我的权益 | 折叠一级（`benefits`） | `coupons` 我的优惠券 → `/student/user/coupons`；`membership` 会员中心 → `/student/user/membership`；`badge` 我的徽章 → 徽章弹层 | `N 张` / `¥30/月` / `已点亮 N/7` |
+| 记录与服务 | 折叠一级（`records`） | `footprint` 我的足迹 → `/student/history`；`group` 我的拼单 → `/student/group`；`review-square` 晒单广场 → `/student/review-square`；`ticket` 服务工单 → `/student/support-ticket`；`chat` 智能客服 → `/student/chat` | `N 条` / `N 个` |
+| 系统设置 | 折叠一级（`system`） | `theme` 主题装扮 → 主题弹层；`settings` 通用设置 → 设置弹层（含「重置演示数据」）；`logout` 退出登录 → 确认弹窗 → `/login`（红色文字） | 当前主题名 |
+
+- **方案 A 结构**：① 2 张独立一级卡（我的消息 / 邀请有奖，左侧渐变圆角图标 + 标题 + 未读徽标 / 副标 + `›`，整卡 1 次点击直达）；
+  ② 4 个可折叠一级选项栏 —— **单开手风琴**（展开一个自动收起其它）、**默认全部收起**、`aria-expanded` 同步，header = 图标 + 标题 + **一级副标** + 右侧 `共 N 项` + 旋转 chevron；
+  一级副标（内容相关一眼可见，11px 灰字单行省略）：个人信息「资料 · 地址 · 偏好 · 短语」/ 我的权益「优惠券 · 会员 · 徽章」/ 记录与服务「足迹 · 拼单 · 晒单 · 工单 · 客服」/ 系统设置「主题 · 通用 · 退出」；
+  ③ 展开面板（`data-opt-panel`）内为缩进的紧凑单列二级行（小圆点 + 标签 + 右侧值 + `›`；行高 `min-height: 50px` → 390 实测 50px / 360 ≈46px / 320 ≈41px，360 及以上满足 ≥44px 触控下限）。
+- **我的消息默认 2 条演示未读**：某用户消息键**从未写过**时，首次进入学生区即种 2 条未读（`订单已送达` 8 分钟前 + `优惠券即将到期` 2 小时前，`localStorage: campus_delivery_messages_{userId}`）→ 我的页红标 `未读 2 条` + 底栏「我的」红点；消息中心可「全部已读」→ 我的页变灰标 `全部已读`、底栏红点消失、刷新保持；**清空（写 `[]`）或全部已读后不再重种**；不同 userId 键互相隔离（说明：演示种子，非后端下发）。
+- 保留：身份卡（点进编辑资料）/ 资产 4 格 / 会员·等级卡 / 徽章·主题·设置三弹层（`Escape` 关闭）/ 版本号行；新增二级「个人资料」入口（身份卡仍可点进，两处等价）；
+  **旧底部「退出登录」按钮删除，退出只保留在「系统设置 → 退出登录」一处**。
+- data 钩子（E2E 与模拟脚本定位用）：`.user-page[data-scheme="A"]`；`data-opt-key`（17 个 key 闭集）；`data-opt-group`（4）+ `aria-expanded`；`data-opt-panel`（收起时不渲染）；未读徽标 `.user-page__opt-badge`。
+- 原型清理：阶段 1 的 `ProfileOptionsB.vue`（Tabs）/ `ProfileOptionsC.vue`（网格）、`route.query.scheme` 解析、底部原型切换开关与 `data-scheme-switch` / `data-opt-tab` 钩子全部删除；阶段 1 的 `?scheme=B|C` 旧链接仍渲染定稿 A（不报错）。
+- 测试：新增 `tests/e2e/v10-profile-options.spec.ts` **7 用例**（结构 / 17 key 映射 / 手风琴交互 / 13 个路由 key / 3 弹层 + 退出 / 我的消息默认 2 条未读→全部已读→清空不重种·userId 隔离 / `?scheme=B|C` 兼容与 390×844 + 360×800 版式、二级行高 ≥44px 与底栏不遮挡）；
+  `tests/e2e/v6-ui.spec.ts` 我的页用例改为按新结构逐项断言（4 区块 + 资产 4 格 + 等级规则/差额 + 会员 ¥30 + 主题三态头图互异 + 徽章弹层，17 入口逐组展开可见）；`tests/e2e/auth-routing.spec.ts` 首条（整套串行第一个）总时长放宽 120s、首个登录跳转换行 30s→60s（冷启动编译 flake）。
+- 门禁：`pnpm test` 508/508 · `pnpm e2e` **49/49** · type-check / eslint / stylelint 0 · dist 重建（见 v10 提交 `chore(v10): 重建 dist`）。
+- 截图：`deliverables/qa-acceptance/v10/v10-final-shots/`（`01-top` / `02-personal-open` / `03-system-open` / `04-invite-message-unread` / `05-360-top` / `06-bottom-system-open` / `07-unread-seed-top` / `08-message-center-unread` / `09-message-center-all-read` / `10-user-all-read` / `11-360-personal-open`）。
+- 残留观察（P3，不阻断）：一级副标让 4 个折叠栏各高 ~10px，390×844 首屏可见「我的消息 / 邀请有奖 / 个人信息 / 我的权益 / 记录与服务（半）」——首屏少露一个一级栏，属预期取舍（未压缩其它卡片）。
 
 ## 🎉 v9.0.0 · 档口页比例重构（首屏商品优先 · 下拉自动收起 · 地图移底不抢手势）
 

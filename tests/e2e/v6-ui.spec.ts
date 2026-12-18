@@ -7,7 +7,7 @@ import { getV6Shops } from './mock/seed-v6'
  * - K2 金刚区 8 项 + 全部均出店；K6 猜你喜欢介绍 + ≥6 带理由；
  * - K3 图物对应（gen-* 本地品类图）；K7 地图三处；K8 侧边栏 6 分组滚动；
  * - K9 评价标签筛选；K10 底栏 5 项含拼单；K11 主题 → 我的页头图三态互异；
- * - K12 我的页 4 区块 + 12 入口；K13 会员 ¥30；K14 等级 LV1 0 → 支付 +160 经验；
+ * - K12 我的页 4 区块 + 多层选项框 17 入口（v10）；K13 会员 ¥30；K14 等级 LV1 0 → 支付 +160 经验；
  * - K15 退货（920 通路 / 921 食品无入口）；K16 智能客服（12 意图 + 多轮 + 真实数据）。
  * 全流程 console error + pageerror = 0。
  */
@@ -269,7 +269,7 @@ test('档口：地图卡 ≥140 · RETAIL 标 · 侧边栏 6 分组滚动到位 
   expect(errors, errors.join('\n')).toEqual([])
 })
 
-test('我的页：4 区块 + 12 入口 + 主题三态头图互异 + 会员 ¥30', async ({ page }) => {
+test('我的页：4 区块 + 多层选项框 17 入口全可达 + 主题三态头图互异 + 会员 ¥30', async ({ page }) => {
   await setupApiMock(page)
   const errors = collectErrors(page)
   await loginStudent(page)
@@ -281,6 +281,8 @@ test('我的页：4 区块 + 12 入口 + 主题三态头图互异 + 会员 ¥30'
   await expect(page.locator('.user-page__assets')).toHaveCount(1)
   await expect(page.locator('.user-page__member')).toHaveCount(1)
   await expect(page.locator('.user-page__list')).toHaveCount(1)
+  // v10：无 scheme 参数时默认方案 A（手风琴）
+  await expect(page.locator('.user-page')).toHaveAttribute('data-scheme', 'A')
   // 资产 4 格
   await expect(page.locator('.user-page__asset')).toHaveCount(4)
   // 等级卡：进度 + 差额 + 规则
@@ -289,34 +291,86 @@ test('我的页：4 区块 + 12 入口 + 主题三态头图互异 + 会员 ¥30'
   // 会员 ¥30/月
   await expect(page.locator('.user-page__member-price')).toHaveText('¥30/月')
 
-  // 12 入口全部可见可达
-  const entries = [
-    '我的地址',
-    '我的优惠券',
-    '会员中心',
-    '我的足迹',
-    '我的拼单',
-    '口味偏好',
-    '快捷短语',
-    '我的徽章',
-    '主题装扮',
-    '服务工单',
-    '智能客服',
-    '设置',
-  ]
-  for (const title of entries) {
-    await expect(page.locator('.user-page__list').getByText(title, { exact: true }).first()).toBeVisible()
+  // v10 多层选项框：独立一级（我的消息 / 邀请有奖）直接可见
+  await expect(page.locator('.user-page__list [data-opt-key="message"]')).toBeVisible()
+  await expect(page.locator('.user-page__list [data-opt-key="invite"]')).toBeVisible()
+
+  // 4 个一级选项栏默认全部收起（aria-expanded=false 且无面板）
+  const groupKeys = ['personal', 'benefits', 'records', 'system'] as const
+  for (const group of groupKeys) {
+    const header = page.locator(`[data-opt-group="${group}"]`)
+    await expect(header).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.locator(`[data-opt-panel="${group}"]`)).toHaveCount(0)
   }
 
-  // 主题三态：头图 background-image 互异且含主题主色
+  // 逐组展开 → 二级入口逐项可见（17 入口 = 15 旧入口 + 个人资料 + 退出登录）
+  const optionsOf: Record<(typeof groupKeys)[number], [string, string][]> = {
+    personal: [
+      ['profile', '个人资料'],
+      ['address', '我的地址'],
+      ['preference', '口味偏好'],
+      ['phrases', '快捷短语'],
+    ],
+    benefits: [
+      ['coupons', '我的优惠券'],
+      ['membership', '会员中心'],
+      ['badge', '我的徽章'],
+    ],
+    records: [
+      ['footprint', '我的足迹'],
+      ['group', '我的拼单'],
+      ['review-square', '晒单广场'],
+      ['ticket', '服务工单'],
+      ['chat', '智能客服'],
+    ],
+    system: [
+      ['theme', '主题装扮'],
+      ['settings', '通用设置'],
+      ['logout', '退出登录'],
+    ],
+  }
+  for (const group of groupKeys) {
+    const header = page.locator(`[data-opt-group="${group}"]`)
+    await header.click()
+    await expect(header).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator(`[data-opt-panel="${group}"]`)).toHaveCount(1)
+    for (const [key, label] of optionsOf[group]) {
+      const option = page.locator(`[data-opt-panel="${group}"] [data-opt-key="${key}"]`)
+      await expect(option).toBeVisible()
+      await expect(option).toContainText(label)
+    }
+    // 收起，供下一组展开时验证单开
+    await header.click()
+    await expect(header).toHaveAttribute('aria-expanded', 'false')
+  }
+
+  // 旧底部退出按钮已删除：退出登录只保留在「系统设置」二级里
+  await expect(page.locator('.user-page__logout')).toHaveCount(0)
+
+  // 单开手风琴：展开 personal 后点 benefits → personal 自动收起
+  await page.locator('[data-opt-group="personal"]').click()
+  await expect(page.locator('[data-opt-panel="personal"]')).toHaveCount(1)
+  await page.locator('[data-opt-group="benefits"]').click()
+  await expect(page.locator('[data-opt-panel="benefits"]')).toHaveCount(1)
+  await expect(page.locator('[data-opt-panel="personal"]')).toHaveCount(0)
+
+  // 主题三态：头图 background-image 互异且含主题主色（系统设置 → 主题装扮）
   const heroBg = async (): Promise<string> =>
     page.locator('.user-page__profile-card').evaluate((el) => getComputedStyle(el).backgroundImage)
   const orange = await heroBg()
   expect(orange).toContain('linear-gradient')
   expect(orange).toContain('rgb(255, 107, 53)')
 
+  /** 展开指定一级选项栏（已展开则保持不变） */
+  const openGroup = async (group: string): Promise<void> => {
+    const header = page.locator(`[data-opt-group="${group}"]`)
+    if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
+    await expect(page.locator(`[data-opt-panel="${group}"]`)).toHaveCount(1)
+  }
+
   const pickTheme = async (name: string): Promise<void> => {
-    await page.locator('.user-page__list').getByText('主题装扮', { exact: true }).click()
+    await openGroup('system')
+    await page.locator('[data-opt-key="theme"]').click()
     await page.locator('.van-action-sheet__item', { hasText: name }).click()
   }
   await pickTheme('清新绿')
@@ -333,10 +387,12 @@ test('我的页：4 区块 + 12 入口 + 主题三态头图互异 + 会员 ¥30'
   // 回到活力橙（后续用例复用同 context）
   await pickTheme('活力橙')
 
-  // 徽章弹层可达
-  await page.locator('.user-page__list').getByText('我的徽章', { exact: true }).click()
+  // 徽章弹层可达（我的权益 → 我的徽章）
+  await openGroup('benefits')
+  await page.locator('[data-opt-key="badge"]').click()
   await expect(page.locator('.user-page__badges-grid')).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(page.locator('.user-page__badges-grid')).toBeHidden()
 
   // 会员页 ¥30
   await page.goto('/#/student/user/membership')

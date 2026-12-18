@@ -8,6 +8,8 @@ import { setupApiMock } from './mock/api'
  */
 
 test('登录路由：学生→/student、商家→/admin/orders、骑手→/rider，刷新不掉端', async ({ page }) => {
+  // v10 R3 QA-08：本条在整套串行首个运行，冷启动首次编译 + 首次 goto/登录可能 >30s → 本用例放宽总时长
+  test.setTimeout(120_000)
   await setupApiMock(page)
 
   // 学生
@@ -17,8 +19,8 @@ test('登录路由：学生→/student、商家→/admin/orders、骑手→/ride
   await page.getByPlaceholder('请输入口令（8 位以上）').fill('student-1-2026')
   await page.locator('.van-checkbox').click()
   await page.getByRole('button', { name: '登录' }).click()
-  // 冷启动首次编译较慢：首个登录跳转换行放宽到 30s，避免首测 flake（QA v9 O-02）
-  await expect(page).toHaveURL(/\/student\/home/, { timeout: 30_000 })
+  // 冷启动首次编译较慢：首个登录跳转换行放宽到 60s，避免首测 flake（QA v9 O-02 / v10 R3 QA-08）
+  await expect(page).toHaveURL(/\/student\/home/, { timeout: 60_000 })
   await page.reload()
   await expect(page).toHaveURL(/\/student\/home/)
   // 等待应用完成启动（避免 goto 与刷新后的启动导航竞争导致回退首页）

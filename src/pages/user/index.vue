@@ -1,5 +1,5 @@
 <template>
-  <div class="user-page">
+  <div class="user-page" data-scheme="A">
     <!-- ① 身份卡（主题渐变头图：随主题切换，var(--app-grad-hero)） -->
     <div class="user-page__profile-card" role="button" @click="goProfileEdit">
       <div class="user-page__avatar">
@@ -31,7 +31,7 @@
         <span class="user-page__asset-label">经验</span>
       </button>
       <button class="user-page__asset" type="button" @click="go('/student/group')">
-        <span class="user-page__asset-num">{{ group.myRooms.length }}</span>
+        <span class="user-page__asset-num">{{ groupCount }}</span>
         <span class="user-page__asset-label">拼单</span>
       </button>
     </div>
@@ -56,19 +56,10 @@
       </button>
     </div>
 
-    <!-- ④ 功能列表（12 入口轻量行：仍然全部可达） -->
+    <!-- ④ 多层选项框（v10 定稿 · 方案 A 手风琴：2 独立卡 + 4 折叠一级 + 二级单列行，17 项全保留） -->
     <div class="user-page__list">
-      <button
-        v-for="entry in ENTRIES"
-        :key="entry.title"
-        class="user-page__entry"
-        type="button"
-        @click="entry.onClick()"
-      >
-        <span class="user-page__entry-text">{{ entry.title }}</span>
-        <span v-if="entry.value" class="user-page__entry-value">{{ entry.value }}</span>
-      </button>
-      <button class="user-page__logout" type="button" @click="onLogout">退出登录</button>
+      <ProfileOptionsA :groups="groups" :cards="cards" @select="runOption" />
+
       <p class="user-page__version">rac9 v{{ appVersion }} · Mock 演示版（等级/退货/客服为本地演示数据）</p>
     </div>
 
@@ -128,72 +119,51 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { showConfirmDialog, showToast } from 'vant'
 import { useUserStore } from '@/store/user'
-import { useCartStore } from '@/store/cart'
 import { useMembershipStore } from '@/store/membership'
 import { useRequest } from '@/api/useRequest'
 import { getCoupons } from '@/api/coupon'
 import { useMessageStore } from '@/store/message'
 import { useBadgeStore } from '@/store/badge'
-import { useThemeStore } from '@/store/theme'
 import { useLevelStore } from '@/store/level'
 import { useReturnStore } from '@/store/return'
 import { useGroupStore } from '@/store/group'
-import { useHistoryStore } from '@/store/history'
 import UserAvatar from '@/components/common/UserAvatar.vue'
-import { THEME_LIST } from '@/utils/theme'
+import { useProfileOptions } from '@/pages/user/composables/useProfileOptions'
+import ProfileOptionsA from '@/pages/user/components/ProfileOptionsA.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
 const messageStore = useMessageStore()
 const badgeStore = useBadgeStore()
-const themeStore = useThemeStore()
 const levelStore = useLevelStore()
 const returnStore = useReturnStore()
 const group = useGroupStore()
-const historyStore = useHistoryStore()
-const cart = useCartStore()
 const membership = useMembershipStore()
 
-// ---------- v6：等级进度（我的页徽章 + 进度条） ----------
-const progress = computed(() => levelStore.progress)
-const returnCount = computed(() => returnStore.records.length)
-
-// ---------- 主题切换弹层 ----------
-const themeSheetShow = ref(false)
-const themeName = computed(
-  () => THEME_LIST.find((t) => t.id === themeStore.themeId)?.name ?? '活力橙',
-)
-
-function onThemePick(action: { id?: string }): void {
-  const id = action.id as 'orange' | 'green' | 'blue'
-  if (id) themeStore.applyTheme(id)
-  themeSheetShow.value = false
-}
-
-const themeActions = computed(() =>
-  THEME_LIST.map((t) => ({ name: t.name, id: t.id, subname: t.colors.primary })),
-)
-
-// ---------- 弹层：徽章 / 设置 ----------
-const badgeSheetShow = ref(false)
-const settingsSheetShow = ref(false)
-
-function onResetDemo(): void {
-  levelStore.reset()
-  returnStore.reset()
-  themeStore.applyTheme('orange')
-  settingsSheetShow.value = false
-  showToast('已重置演示数据')
-}
-
-// ---------- 数据加载 ----------
+// ---------- 数据加载：券（选项「我的优惠券」张数 + 资产格「神券」共用） ----------
 const { data: couponsData, run: loadCoupons } = useRequest(getCoupons, { manual: true })
 const couponCount = computed(() => (couponsData.value?.coupons ?? []).length)
-const historyCount = computed(() => historyStore.shops.length)
+
+// ---------- v10：多层选项框模型（分组 / 成员 / 值 / 弹层 / 退出统一在 useProfileOptions） ----------
+const {
+  groups,
+  cards,
+  progress,
+  returnCount,
+  historyCount,
+  groupCount,
+  themeName,
+  themeActions,
+  badgeSheetShow,
+  themeSheetShow,
+  settingsSheetShow,
+  runOption,
+  onThemePick,
+  onResetDemo,
+} = useProfileOptions(couponCount)
 
 /** 弹层 Esc 关闭（键盘可达性 + 自动化逐项点击复位） */
 function onKeydown(event: KeyboardEvent): void {
@@ -225,68 +195,10 @@ function goProfileEdit(): void {
   void router.push('/student/user/profile-edit')
 }
 
-const appVersion = '9.0.0'
+const appVersion = '10.0.0'
 
 function go(path: string): void {
   void router.push(path)
-}
-
-interface UserEntry {
-  title: string
-  value?: string
-  onClick: () => void
-}
-
-const ENTRIES = computed<UserEntry[]>(() => [
-  { title: '我的地址', onClick: () => go('/student/user/address-list') },
-  { title: '我的优惠券', onClick: () => go('/student/user/coupons') },
-  { title: '我的足迹', onClick: () => go('/student/history') },
-  { title: '我的拼单', onClick: () => go('/student/group') },
-  { title: '口味偏好', onClick: () => go('/student/user/preference') },
-  { title: '快捷短语', onClick: () => go('/student/user/phrases') },
-  { title: '会员中心', value: '¥30/月', onClick: () => go('/student/user/membership') },
-  { title: '服务工单', onClick: () => go('/student/support-ticket') },
-  { title: '智能客服', onClick: () => go('/student/chat') },
-  {
-    title: '我的徽章',
-    value: `已点亮 ${badgeStore.unlockedCount}/${badgeStore.badges.length}`,
-    onClick: () => {
-      badgeSheetShow.value = true
-    },
-  },
-  {
-    title: '主题装扮',
-    value: themeName.value,
-    onClick: () => {
-      themeSheetShow.value = true
-    },
-  },
-  {
-    title: '设置',
-    onClick: () => {
-      settingsSheetShow.value = true
-    },
-  },
-  // v6 R3 N-04：补回 3 个站内入口（消息中心 / 邀请有奖 / 晒单广场）→ 共 15 入口
-  { title: '消息中心', onClick: () => go('/student/message-center') },
-  { title: '邀请有奖', onClick: () => go('/student/invite') },
-  { title: '晒单广场', onClick: () => go('/student/review-square') },
-])
-
-async function onLogout(): Promise<void> {
-  try {
-    await showConfirmDialog({
-      title: '退出登录',
-      message: '确定退出当前账号吗？',
-      confirmButtonColor: 'var(--app-color-primary)',
-    })
-  } catch {
-    return
-  }
-  userStore.clear()
-  cart.clear()
-  showToast('已退出登录')
-  void router.replace('/login')
 }
 </script>
 
@@ -482,61 +394,12 @@ async function onLogout(): Promise<void> {
     font-weight: var(--app-font-weight-bold);
   }
 
-  // ④ 功能列表（轻量行，12 入口全可达）
+  // ④ 多层选项框（v10：三方案共用容器，内部形态由各自方案组件决定）
   &__list {
     display: flex;
     flex-direction: column;
     gap: var(--app-space-2);
     margin: var(--app-space-3) var(--app-space-3) 0;
-  }
-
-  &__entry {
-    display: flex;
-    align-items: center;
-    gap: var(--app-space-2);
-    width: 100%;
-    min-height: 44px;
-    padding: 0 var(--app-space-4);
-    border: none;
-    border-radius: var(--app-radius-lg);
-    background: linear-gradient(135deg, #fff 0%, #fff7f1 100%);
-    box-shadow: var(--app-shadow-card-2);
-    cursor: pointer;
-
-    &::after {
-      content: '›';
-      color: var(--app-color-text-3);
-      font-size: var(--app-font-lg);
-      line-height: 1;
-    }
-
-    &:active {
-      opacity: 0.85;
-    }
-  }
-
-  &__entry-text {
-    flex: 1;
-    color: var(--app-color-text-1);
-    font-size: var(--app-font-md);
-    text-align: left;
-  }
-
-  &__entry-value {
-    color: var(--app-color-text-2);
-    font-size: var(--app-font-xs);
-  }
-
-  &__logout {
-    width: 100%;
-    min-height: 40px;
-    margin-top: var(--app-space-2);
-    border: 1px solid var(--app-color-danger);
-    border-radius: var(--app-radius-pill);
-    color: var(--app-color-danger);
-    font-size: var(--app-font-sm);
-    background: transparent;
-    cursor: pointer;
   }
 
   &__version {
