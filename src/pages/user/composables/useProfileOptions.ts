@@ -14,17 +14,18 @@ import { THEME_LIST } from '@/utils/theme'
 import type { ThemeId } from '@/types/theme'
 
 /**
- * 我的页「多层选项框」数据模型（v10）
+ * 我的页「多层选项框」数据模型（v10 定稿 · 方案 A 手风琴）
  *
- * 三套候选方案（A 手风琴 / B 一级 Tabs / C 手风琴 + 二级网格）**共用同一份分组与语义**，
- * 只比较呈现与交互形态；因此分组、成员、顺序、动作全部收敛在这里，方案组件只负责渲染。
- *
- * 统一功能清单 = 15 个旧入口 + 个人资料 + 退出登录 = 17 个可点项（key 固定，供模拟脚本与 E2E 使用）：
+ * v10 定稿信息架构 = 6 个一级 / 17 个可点项（15 个旧入口 + 个人资料 + 退出登录），key 固定，
+ * 供 E2E 与模拟脚本通过 data-opt-key / data-opt-group / data-opt-panel 定位：
  * - 独立一级（不归入任何折叠组）：message 我的消息 / invite 邀请有奖
  * - personal 个人信息：profile / address / preference / phrases
  * - benefits 我的权益：coupons / membership / badge
  * - records 记录与服务：footprint / group / review-square / ticket / chat
  * - system 系统设置：theme / settings / logout
+ *
+ * 方案选优（200 模拟用户 · 固定种子 · 真实 dist）：A 手风琴综合 0.8126 胜出（B 0.7929 / C 0.7828），
+ * 报告见 deliverables/qa-acceptance/v10/sim/sim-report.md。
  */
 export type OptionKey =
   | 'message'
@@ -45,14 +46,8 @@ export type OptionKey =
   | 'settings'
   | 'logout'
 
-/** 可折叠一级选项栏（方案 B 中同时是 Tabs 的 4 个内容分组） */
+/** 4 个可折叠一级选项栏（data-opt-group 的 key 闭集） */
 export type GroupKey = 'personal' | 'benefits' | 'records' | 'system'
-
-/** 一级选项（独立卡 + 折叠组），顺序即页面展示顺序 */
-export type TopKey = 'message' | 'invite' | GroupKey
-
-/** 三套候选方案标识 */
-export type SchemeKey = 'A' | 'B' | 'C'
 
 /** 二级选项 / 独立入口（data-opt-key 的 key 闭集） */
 export interface ProfileOption {
@@ -66,11 +61,13 @@ export interface ProfileOption {
   danger: boolean
 }
 
-/** 折叠一级选项栏（含其二级选项） */
+/** 折叠一级选项栏（含一级副标与二级选项） */
 export interface ProfileOptionGroup {
   key: GroupKey
   label: string
   icon: string
+  /** 一级副标：标题下一行小字，提示本栏内容（「选项栏内容相关」一眼可见） */
+  desc: string
   /** 一级栏右侧摘要副标（数量） */
   summary: string
   options: ProfileOption[]
@@ -81,22 +78,12 @@ export interface ProfileOptionCard {
   key: 'message' | 'invite'
   label: string
   icon: string
-  /** A / B 用的完整副标 */
+  /** 卡片副标 */
   desc: string
-  /** C（2 列窄卡）用的精简副标 */
-  shortDesc: string
   /** 未读徽标文案（含未读数字 / 全部已读）；空串表示不展示 */
   badgeText: string
-  /** true = 有未读（红底白字），false = 已读完（柔底） */
+  /** true = 有未读（主题色实底白字），false = 已读完（柔底） */
   badgeActive: boolean
-}
-
-/** 方案 B 消息 Tab 的最近消息预览（≤2 条） */
-export interface MessagePreview {
-  id: string
-  title: string
-  body: string
-  read: boolean
 }
 
 /** 主题弹层 action（与 van-action-sheet 的 select 回调形状一致） */
@@ -122,19 +109,6 @@ const ROUTE_OF_OPTION: Partial<Record<OptionKey, string>> = {
   ticket: '/student/support-ticket',
   chat: '/student/chat',
 }
-
-/** 页面一级顺序（A/C 的展示顺序；B 的 Tab 顺序） */
-export const TOP_ORDER: readonly TopKey[] = [
-  'message',
-  'invite',
-  'personal',
-  'benefits',
-  'records',
-  'system',
-]
-
-/** 折叠组顺序 */
-export const GROUP_ORDER: readonly GroupKey[] = ['personal', 'benefits', 'records', 'system']
 
 /**
  * 我的页选项模型（含弹层状态与动作）。
@@ -194,7 +168,6 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
       label: '我的消息',
       icon: 'envelop-o',
       desc: '订单进度 · 拼单邀请 · 券到期提醒',
-      shortDesc: '订单 · 拼单 · 券提醒',
       badgeText: unreadCount.value > 0 ? `未读 ${unreadCount.value} 条` : '全部已读',
       badgeActive: unreadCount.value > 0,
     },
@@ -203,21 +176,10 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
       label: '邀请有奖',
       icon: 'gift-o',
       desc: '邀请好友 · 双方各得 3 元券包',
-      shortDesc: '双方各得 3 元券包',
       badgeText: '',
       badgeActive: false,
     },
   ])
-
-  /** 方案 B 消息 Tab：最近 ≤2 条消息预览 */
-  const previews = computed<MessagePreview[]>(() =>
-    messageStore.items.slice(0, 2).map((m) => ({
-      id: m.id,
-      title: m.title,
-      body: m.body,
-      read: m.read,
-    })),
-  )
 
   // ---------- 4 个折叠一级选项栏 ----------
   const groups = computed<ProfileOptionGroup[]>(() => {
@@ -273,6 +235,7 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
         key: 'personal',
         label: '个人信息',
         icon: 'contact-o',
+        desc: '资料 · 地址 · 偏好 · 短语',
         summary: `共 ${personal.length} 项`,
         options: personal,
       },
@@ -280,6 +243,7 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
         key: 'benefits',
         label: '我的权益',
         icon: 'vip-card-o',
+        desc: '优惠券 · 会员 · 徽章',
         summary: `共 ${benefits.length} 项`,
         options: benefits,
       },
@@ -287,6 +251,7 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
         key: 'records',
         label: '记录与服务',
         icon: 'notes-o',
+        desc: '足迹 · 拼单 · 晒单 · 工单 · 客服',
         summary: `共 ${records.length} 项`,
         options: records,
       },
@@ -294,6 +259,7 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
         key: 'system',
         label: '系统设置',
         icon: 'setting-o',
+        desc: '主题 · 通用 · 退出',
         summary: `共 ${system.length} 项`,
         options: system,
       },
@@ -346,8 +312,6 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
     // 数据
     groups,
     cards,
-    previews,
-    unreadCount,
     progress,
     returnCount,
     historyCount,
@@ -362,6 +326,5 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
     runOption,
     onThemePick,
     onResetDemo,
-    onLogout,
   }
 }

@@ -1,5 +1,5 @@
 <template>
-  <div class="user-page" :data-scheme="scheme">
+  <div class="user-page" data-scheme="A">
     <!-- ① 身份卡（主题渐变头图：随主题切换，var(--app-grad-hero)） -->
     <div class="user-page__profile-card" role="button" @click="goProfileEdit">
       <div class="user-page__avatar">
@@ -56,36 +56,11 @@
       </button>
     </div>
 
-    <!-- ④ 多层选项框（v10 三方案原型：scheme=A 手风琴 / B 一级 Tabs / C 手风琴网格） -->
+    <!-- ④ 多层选项框（v10 定稿 · 方案 A 手风琴：2 独立卡 + 4 折叠一级 + 二级单列行，17 项全保留） -->
     <div class="user-page__list">
-      <ProfileOptionsA v-if="scheme === 'A'" :groups="groups" :cards="cards" @select="runOption" />
-      <ProfileOptionsB
-        v-else-if="scheme === 'B'"
-        :groups="groups"
-        :cards="cards"
-        :previews="previews"
-        :unread-count="unreadCount"
-        @select="runOption"
-      />
-      <ProfileOptionsC v-else :groups="groups" :cards="cards" @select="runOption" />
+      <ProfileOptionsA :groups="groups" :cards="cards" @select="runOption" />
 
       <p class="user-page__version">rac9 v{{ appVersion }} · Mock 演示版（等级/退货/客服为本地演示数据）</p>
-
-      <!-- 阶段 1：三方案原型切换开关（模拟测评 / E2E 用；阶段 2 锁定最佳方案后移除） -->
-      <div class="user-page__scheme-switch" role="group" aria-label="原型方案切换">
-        <button
-          v-for="item in SCHEME_SWITCH"
-          :key="item.key"
-          class="user-page__scheme-btn"
-          :class="{ 'user-page__scheme-btn--active': scheme === item.key }"
-          type="button"
-          :data-scheme-switch="item.key"
-          :aria-pressed="scheme === item.key ? 'true' : 'false'"
-          @click="switchScheme(item.key)"
-        >
-          {{ item.label }}
-        </button>
-      </div>
     </div>
 
     <!-- 我的徽章弹层 -->
@@ -145,7 +120,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useUserStore } from '@/store/user'
 import { useMembershipStore } from '@/store/membership'
 import { useRequest } from '@/api/useRequest'
@@ -156,12 +131,9 @@ import { useLevelStore } from '@/store/level'
 import { useReturnStore } from '@/store/return'
 import { useGroupStore } from '@/store/group'
 import UserAvatar from '@/components/common/UserAvatar.vue'
-import { useProfileOptions, type SchemeKey } from '@/pages/user/composables/useProfileOptions'
+import { useProfileOptions } from '@/pages/user/composables/useProfileOptions'
 import ProfileOptionsA from '@/pages/user/components/ProfileOptionsA.vue'
-import ProfileOptionsB from '@/pages/user/components/ProfileOptionsB.vue'
-import ProfileOptionsC from '@/pages/user/components/ProfileOptionsC.vue'
 
-const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const messageStore = useMessageStore()
@@ -179,8 +151,6 @@ const couponCount = computed(() => (couponsData.value?.coupons ?? []).length)
 const {
   groups,
   cards,
-  previews,
-  unreadCount,
   progress,
   returnCount,
   historyCount,
@@ -225,30 +195,10 @@ function goProfileEdit(): void {
   void router.push('/student/user/profile-edit')
 }
 
-const appVersion = '9.0.0'
+const appVersion = '10.0.0'
 
 function go(path: string): void {
   void router.push(path)
-}
-
-// ---------- v10：三方案原型切换（scheme=A|B|C，无效回落 A；读 route.query，setup 内响应式） ----------
-const SCHEME_KEYS: readonly string[] = ['A', 'B', 'C']
-const SCHEME_SWITCH: readonly { key: SchemeKey; label: string }[] = [
-  { key: 'A', label: '方案A 手风琴' },
-  { key: 'B', label: '方案B 选项卡' },
-  { key: 'C', label: '方案C 网格' },
-]
-
-/** 当前方案（query.scheme 无效时默认 A） */
-const scheme = computed<SchemeKey>(() => {
-  const raw = String(route.query.scheme ?? '').toUpperCase()
-  return SCHEME_KEYS.includes(raw) ? (raw as SchemeKey) : 'A'
-})
-
-/** 原型切换：只改 query，不离开当前页 */
-function switchScheme(next: SchemeKey): void {
-  if (next === scheme.value) return
-  void router.replace({ path: route.path, query: { ...route.query, scheme: next } })
 }
 </script>
 
@@ -457,36 +407,6 @@ function switchScheme(next: SchemeKey): void {
     color: var(--app-color-text-3);
     font-size: var(--app-font-xs);
     text-align: center;
-  }
-
-  // 阶段 1：三方案原型切换开关（虚线描边弱化，不抢业务入口视觉）
-  &__scheme-switch {
-    display: flex;
-    gap: 6px;
-  }
-
-  &__scheme-btn {
-    flex: 1;
-    min-width: 0;
-    min-height: 30px;
-    padding: 0 4px;
-    border: 1px dashed var(--app-color-border);
-    border-radius: var(--app-radius-pill);
-    color: var(--app-color-text-3);
-    font-size: 10px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    background: rgb(255 255 255 / 55%);
-    cursor: pointer;
-
-    &--active {
-      border-style: solid;
-      border-color: var(--app-color-primary);
-      color: var(--app-color-primary-deep);
-      font-weight: var(--app-font-weight-medium);
-      background: var(--app-color-primary-soft);
-    }
   }
 
   &__sheet {

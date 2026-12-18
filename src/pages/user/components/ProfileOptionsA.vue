@@ -34,7 +34,6 @@
       :key="group.key"
       :group="group"
       :open="openKey === group.key"
-      variant="list"
       @toggle="toggle(group.key)"
     >
       <!-- 二级选项栏：紧凑单列行（缩进小圆点 + 标签 + 右侧值 + ›） -->
@@ -68,10 +67,10 @@ import type {
 } from '@/pages/user/composables/useProfileOptions'
 
 /**
- * 方案 A · 手风琴列表（经典多层选项框）
+ * 我的页多层选项框 · 手风琴列表（v10 定稿方案 A；200 模拟用户选优胜出：综合 0.8126）
  * - 我的消息 / 邀请有奖：两块独立一级卡（整卡 1 次点击直达）
- * - 个人信息 / 我的权益 / 记录与服务 / 系统设置：4 个可折叠一级选项栏（单开手风琴）
- * - 展开面板内为紧凑单列二级行（缩进 + 小圆点 + 右侧值 + ›）
+ * - 个人信息 / 我的权益 / 记录与服务 / 系统设置：4 个可折叠一级选项栏（单开手风琴，默认全部收起，header 带一级副标）
+ * - 展开面板内为紧凑单列二级行（缩进 + 小圆点 + 标签 + 右侧值 + ›）
  */
 defineProps<{ groups: ProfileOptionGroup[]; cards: ProfileOptionCard[] }>()
 

@@ -10,7 +10,11 @@
       <span class="opt-group__icon">
         <van-icon :name="group.icon" size="17" />
       </span>
-      <span class="opt-group__title">{{ group.label }}</span>
+      <span class="opt-group__body">
+        <span class="opt-group__title">{{ group.label }}</span>
+        <!-- 一级副标：一行小字提示本栏内容（内容相关一眼可见，单行省略不换行） -->
+        <span class="opt-group__desc">{{ group.desc }}</span>
+      </span>
       <span class="opt-group__summary">{{ group.summary }}</span>
       <van-icon
         class="opt-group__arrow"
@@ -21,12 +25,7 @@
     </button>
 
     <!-- 展开面板容器（data-opt-panel = 一级栏目 key；收起时不渲染） -->
-    <div
-      v-if="open"
-      class="opt-group__panel"
-      :class="`opt-group__panel--${variant}`"
-      :data-opt-panel="group.key"
-    >
+    <div v-if="open" class="opt-group__panel" :data-opt-panel="group.key">
       <slot />
     </div>
   </section>
@@ -36,15 +35,11 @@
 import type { ProfileOptionGroup } from '@/pages/user/composables/useProfileOptions'
 
 /**
- * 可折叠一级选项栏卡片（v10 方案 A / C 共用）：
- * - 整行 header 可点（图标 + 标题 + 右侧摘要副标 + 旋转 chevron），aria-expanded 同步；
- * - 展开后渲染面板（data-opt-panel），二级内容的形态由默认插槽决定：
- *   variant='list' → 方案 A 紧凑单列行；variant='grid' → 方案 C 两列宫格 tile。
+ * 可折叠一级选项栏卡片（v10 定稿 · 方案 A 手风琴）：
+ * - 整行 header 可点（图标 + 标题 + 一级副标 + 右侧摘要「共 N 项」+ 旋转 chevron），aria-expanded 同步；
+ * - 展开后渲染面板（data-opt-panel），二级内容（紧凑单列行）由默认插槽传入。
  */
-withDefaults(
-  defineProps<{ group: ProfileOptionGroup; open: boolean; variant?: 'list' | 'grid' }>(),
-  { variant: 'list' },
-)
+defineProps<{ group: ProfileOptionGroup; open: boolean }>()
 
 const emit = defineEmits<{ (e: 'toggle'): void }>()
 </script>
@@ -67,7 +62,7 @@ const emit = defineEmits<{ (e: 'toggle'): void }>()
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 56px;
+  min-height: 62px;
   padding: 10px var(--app-space-4);
   border: none;
   background: transparent;
@@ -95,12 +90,30 @@ const emit = defineEmits<{ (e: 'toggle'): void }>()
   background: linear-gradient(135deg, var(--app-color-primary), var(--app-color-primary-deep));
 }
 
-.opt-group__title {
+.opt-group__body {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
+}
+
+.opt-group__title {
+  max-width: 100%;
   color: var(--app-color-text-1);
   font-size: var(--app-font-md);
   font-weight: var(--app-font-weight-bold);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.opt-group__desc {
+  max-width: 100%;
+  color: var(--app-color-text-3);
+  font-size: var(--app-font-xs);
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -125,17 +138,10 @@ const emit = defineEmits<{ (e: 'toggle'): void }>()
 
 .opt-group__panel {
   margin: 0 var(--app-space-2) var(--app-space-2);
+  padding: 2px 0;
   border-radius: var(--app-radius-lg);
   background: var(--app-bg-warm);
   animation: opt-group-panel-in var(--app-dur-enter) ease;
-
-  &--list {
-    padding: 2px 0;
-  }
-
-  &--grid {
-    padding: var(--app-space-2);
-  }
 }
 
 @keyframes opt-group-panel-in {
