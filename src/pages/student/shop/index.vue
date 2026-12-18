@@ -85,8 +85,15 @@
       description="菜单暂时为空，稍后再来看看"
     />
 
-    <!-- 点餐 / 评价 Tab（批次 3-1） -->
-    <van-tabs v-else v-model:active="activeTab" sticky offset-top="46" class="menu-page__tabs">
+    <!-- 点餐 / 评价 Tab（批次 3-1；v9 R2：评价态加 --review 让内容区独立滚动） -->
+    <van-tabs
+      v-else
+      v-model:active="activeTab"
+      sticky
+      offset-top="46"
+      class="menu-page__tabs"
+      :class="{ 'menu-page__tabs--review': activeTab === 1 }"
+    >
       <van-tab title="点餐" />
 
       <van-tab title="评价">
@@ -766,6 +773,11 @@ onBeforeUnmount(() => {
   flex-direction: column;
   background: var(--app-color-bg-page);
 
+  // v9 R2：fixed 导航栏的 46px 占位不可被 flex 压缩（评价 Tab 内容超高时曾被压成 0 → 店铺头被 nav 盖住）
+  > :deep(.van-nav-bar__placeholder) {
+    flex-shrink: 0;
+  }
+
   &__shop {
     flex-shrink: 0; // 评价 Tab 内容超高时不被 flex 压扁（店铺头保持可见）
     padding: 6px var(--app-space-3) 4px;
@@ -903,9 +915,31 @@ onBeforeUnmount(() => {
     }
   }
 
-  // v9：tabs 收紧到 38px（点餐/评价）
+  // v9 R2：tabs 收紧到 38px（点餐/评价）；点餐态只占 header 高度（body 占满剩余）
   &__tabs {
     --van-tabs-line-height: 38px;
+
+    flex-shrink: 0;
+  }
+
+  // v9 R2：评价态——tabs 占满剩余视口高度，内容区独立滚动（header 固定，滚轮/触摸可滚到底）
+  &__tabs--review {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    :deep(.van-tabs__wrap) {
+      flex-shrink: 0;
+    }
+
+    :deep(.van-tabs__content) {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
   }
 
   &__body {
