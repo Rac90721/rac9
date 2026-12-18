@@ -1,1 +1,0 @@
-import{bI as d,D as a,E as t,bJ as n,af as u}from"./index-BBiCM2Bf.js";function i(s){return a(t.ADDRESSES,void 0,s)}function c(s,e){return u(t.ADDRESSES,s,e)}function o(s,e,r){return d(t.addressItem(s),e,r)}function A(s,e){return n(t.addressItem(s),e)}async function D(s){return o(s,{isDefault:!0})}export{c,A as d,i as g,D as s,o as u};
