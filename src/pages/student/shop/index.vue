@@ -1,5 +1,5 @@
 <template>
-  <div class="menu-page">
+  <div class="menu-page" :class="{ 'menu-page--collapsed': collapsed }">
     <van-nav-bar :title="shopName" left-arrow fixed placeholder @click-left="goBack" />
 
     <!-- 店头（二期 1-2：公告 + 评分 + 月售；无数据优雅占位） -->
@@ -21,7 +21,14 @@
       </div>
       <div class="menu-page__shop-meta">
         <template v-if="menu.shop.rating !== null && menu.shop.rating !== undefined">
-          <van-rate :model-value="menu.shop.rating" readonly allow-half :size="12" color="var(--app-color-warning)" />
+          <van-rate
+            :model-value="menu.shop.rating"
+            readonly
+            allow-half
+            :size="11"
+            :gutter="2"
+            color="var(--app-color-warning)"
+          />
           <span class="menu-page__rating">{{ menu.shop.rating.toFixed(1) }}</span>
         </template>
         <span v-else class="menu-page__rating-placeholder">暂无评分</span>
@@ -34,19 +41,21 @@
         <span class="menu-page__fees">
           <template v-if="menu.shop.minOrderCents > 0">
             <Money :cents="menu.shop.minOrderCents" size="sm" precision="0" />
-            <span class="menu-page__fee-text"> 起送 · </span>
+            <span class="menu-page__fee-text">起送</span>
+            <span class="menu-page__fee-sep">·</span>
           </template>
           <Money :cents="menu.shop.packingFeeCents" size="sm" precision="0" />
-          <span class="menu-page__fee-text"> 打包 · </span>
+          <span class="menu-page__fee-text">打包</span>
+          <span class="menu-page__fee-sep">·</span>
           <Money :cents="menu.shop.deliveryFeeCents" size="sm" precision="0" />
-          <span class="menu-page__fee-text"> 配送</span>
+          <span class="menu-page__fee-text">配送</span>
         </span>
       </div>
-      <!-- 公告（无数据用前端默认文案） -->
+      <!-- 公告（单行省略；无数据用前端默认文案） -->
       <van-notice-bar
         left-icon="volume-o"
         :scrollable="false"
-        wrapable
+        :wrapable="false"
         :text="menu.shop.announcement ?? '欢迎光临～出餐高峰期请耐心等候'"
         background="#ffe0c4"
         color="var(--app-color-primary-deep)"
@@ -56,7 +65,9 @@
     </div>
 
     <!-- 店内搜索（批次 1：GET /shops/{id}/products/search，结果点按直接加购） -->
-    <ShopSearchBar v-if="menu" :shop-id="shopId" @pick="onSearchPick" />
+    <div v-if="menu" class="menu-page__search">
+      <ShopSearchBar :shop-id="shopId" @pick="onSearchPick" />
+    </div>
 
     <!-- 三态 -->
     <LoadingSkeleton v-if="showSkeleton" type="detail" />
@@ -74,8 +85,15 @@
       description="菜单暂时为空，稍后再来看看"
     />
 
-    <!-- 点餐 / 评价 Tab（批次 3-1） -->
-    <van-tabs v-else v-model:active="activeTab" sticky offset-top="46" class="menu-page__tabs">
+    <!-- 点餐 / 评价 Tab（批次 3-1；v9 R2：评价态加 --review 让内容区独立滚动） -->
+    <van-tabs
+      v-else
+      v-model:active="activeTab"
+      sticky
+      offset-top="46"
+      class="menu-page__tabs"
+      :class="{ 'menu-page__tabs--review': activeTab === 1 }"
+    >
       <van-tab title="点餐" />
 
       <van-tab title="评价">
@@ -100,17 +118,6 @@
       </aside>
 
       <main ref="listEl" class="menu-page__list" @scroll="onScroll">
-        <!-- v6 K7：商家位置小地图卡（可点开大图；随菜单一起滚动，列表区留足视口） -->
-        <div v-if="menu" class="menu-page__map-wrap">
-          <MapCard
-            title="商家位置"
-            :subtitle="`${menu.shop.kind ?? '档口'} · 出餐后骑手到店取餐`"
-            :address="`校园内 · ${menu.shop.name}`"
-            :height="160"
-            mode="shop"
-            :start-lng-lat="shopLngLat"
-          />
-        </div>
         <section
           v-for="g in groups"
           :key="g.category"
@@ -133,6 +140,18 @@
             @select="openSkuPopup(entry)"
           />
         </section>
+        <!-- v9：商家位置小地图卡移到列表底部（不再挡在菜品前、不抢滚动手势） -->
+        <div v-if="menu" class="menu-page__map-wrap">
+          <MapCard
+            title="商家位置"
+            :subtitle="`${menu.shop.kind ?? '档口'} · 出餐后骑手到店取餐`"
+            :address="`校园内 · ${menu.shop.name}`"
+            :height="160"
+            mode="shop"
+            :start-lng-lat="shopLngLat"
+            :passive="true"
+          />
+        </div>
         <div class="menu-page__list-bottom">已经到底啦</div>
       </main>
     </div>
@@ -188,7 +207,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
 import { useRequest } from '@/api/useRequest'
@@ -265,6 +284,9 @@ const shopId = computed(() => Number(route.params.id))
 
 /** 点餐/评价 Tab（批次 3-1） */
 const activeTab = ref(0)
+
+/** v9：店铺区折叠态（下拉列表后自动收起店头/公告/搜索，让商品占主体；不重置 scrollTop） */
+const collapsed = ref(false)
 
 // ---------- 菜单数据 ----------
 const { data: menu, loading, error, refresh } = useRequest(getShopMenu, {
@@ -596,9 +618,46 @@ function setGroupRef(el: unknown): void {
 let scrollLock = false
 let scrollLockTimer: ReturnType<typeof setTimeout> | null = null
 
+/** 折叠阈值（滞回防抖：>28px 收起，<6px 展开，中间区间保持当前态不闪烁） */
+const COLLAPSE_ON = 28
+const EXPAND_OFF = 6
+
+/** 按列表当前 scrollTop 同步店铺区折叠态（每次滚动 / 切回点餐 Tab 时调用） */
+function syncCollapsed(): void {
+  const el = listEl.value
+  if (!el) return
+  const top = el.scrollTop
+  if (!collapsed.value && top > COLLAPSE_ON) {
+    collapsed.value = true
+  } else if (collapsed.value && top < EXPAND_OFF) {
+    collapsed.value = false
+  }
+}
+
+/** 切 Tab：评价页强制展开店铺信息；切回点餐按列表滚动位置重新判定 */
+watch(activeTab, (tab) => {
+  if (tab !== 0) {
+    collapsed.value = false
+    return
+  }
+  void nextTick(() => {
+    const el = listEl.value
+    if (!el) return
+    collapsed.value = el.scrollTop > COLLAPSE_ON
+  })
+})
+
+/** 切换档口（同路由换 id）：回到顶部并展开店铺区 */
+watch(shopId, () => {
+  collapsed.value = false
+  const el = listEl.value
+  if (el) el.scrollTop = 0
+})
+
 function onScroll(): void {
   const el = listEl.value
   if (!el) return
+  syncCollapsed() // 折叠判定独立于分类高亮锁（平滑滚动期间也要跟随）
   if (scrollLock) return
   const containerTop = el.getBoundingClientRect().top
   let current = groups.value[0]?.category ?? ''
@@ -660,13 +719,17 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .menu-page {
+  // v9：店头压缩（首屏商品优先）——84px 实拍条 + 紧凑信息卡；折叠时整体高度→0（过渡，不移除 DOM）
   &__hero {
     position: relative;
-    height: 128px;
-    margin: 0 var(--app-space-3) var(--app-space-1);
-    border-radius: var(--app-radius-xl);
+    height: 84px;
+    margin: 0;
+    border-radius: var(--app-radius-lg);
     overflow: hidden;
     background: var(--app-gradient-primary);
+    transition:
+      height 0.22s ease,
+      opacity 0.18s ease;
 
     img {
       width: 100%;
@@ -691,10 +754,17 @@ onBeforeUnmount(() => {
 
   &__shop-body {
     position: relative;
-    margin-top: -14px;
-    padding: var(--app-space-3) var(--app-space-4) 0;
-    border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
+    max-height: 170px;
+    margin-top: -10px;
+    padding: 8px 6px 0;
+    overflow: hidden;
+    border-radius: var(--app-radius-lg) var(--app-radius-lg) 0 0;
     background: linear-gradient(180deg, #ffc08f 0%, #ffd4b0 55%, #ffead6 100%);
+    transition:
+      max-height 0.22s ease,
+      margin-top 0.22s ease,
+      padding-top 0.22s ease,
+      opacity 0.18s ease;
   }
 
   display: flex;
@@ -703,16 +773,26 @@ onBeforeUnmount(() => {
   flex-direction: column;
   background: var(--app-color-bg-page);
 
+  // v9 R2：fixed 导航栏的 46px 占位不可被 flex 压缩（评价 Tab 内容超高时曾被压成 0 → 店铺头被 nav 盖住）
+  > :deep(.van-nav-bar__placeholder) {
+    flex-shrink: 0;
+  }
+
   &__shop {
-    padding: var(--app-space-3) var(--app-space-4);
+    flex-shrink: 0; // 评价 Tab 内容超高时不被 flex 压扁（店铺头保持可见）
+    padding: 6px var(--app-space-3) 4px;
+    overflow: hidden;
     background: var(--app-color-bg-card);
     border-bottom: 1px solid var(--app-color-border);
+    transition:
+      padding 0.22s ease,
+      border-color 0.22s ease;
   }
 
   &__shop-name-row {
     display: flex;
     align-items: center;
-    margin-bottom: var(--app-space-1);
+    margin-bottom: 2px;
   }
 
   &__shop-name {
@@ -720,7 +800,7 @@ onBeforeUnmount(() => {
     min-width: 0;
     margin-right: var(--app-space-1);
     color: var(--app-color-text-1);
-    font-size: var(--app-font-xl);
+    font-size: var(--app-font-lg);
     font-weight: var(--app-font-weight-bold);
   }
 
@@ -747,20 +827,36 @@ onBeforeUnmount(() => {
     background: linear-gradient(90deg, var(--app-color-price), var(--app-color-primary));
   }
 
+  // v9：评分/月售/起送/打包/配送 必须单行（nowrap + 11px，360 宽也不换行不溢出）
   &__shop-meta {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    margin-bottom: var(--app-space-2);
+    margin-bottom: 4px;
+    overflow: hidden;
     color: var(--app-color-text-2);
-    font-size: var(--app-font-sm);
+    font-size: var(--app-font-xs);
+    white-space: nowrap;
+
+    > span {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
 
     :deep(.van-rate) {
+      flex-shrink: 0;
       margin-right: 2px;
+    }
+
+    :deep(.money) {
+      flex-shrink: 0;
+      font-size: var(--app-font-xs);
     }
   }
 
   &__rating {
-    margin-right: var(--app-space-1);
+    flex-shrink: 0;
+    margin-right: 2px;
     color: var(--app-color-warning);
     font-weight: var(--app-font-weight-bold);
   }
@@ -770,22 +866,80 @@ onBeforeUnmount(() => {
   }
 
   &__meta-divider {
-    margin: 0 var(--app-space-2);
+    flex-shrink: 0;
+    margin: 0 4px;
     color: var(--app-color-text-4);
   }
 
   &__fees {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
+    white-space: nowrap;
   }
 
   &__fee-text {
     color: var(--app-color-text-3);
   }
 
+  &__fee-sep {
+    margin: 0 3px;
+    color: var(--app-color-text-4);
+  }
+
+  // v9：公告单行省略（28px 高，保留 icon 与暖色底）
   &__notice {
+    --van-notice-bar-height: 28px;
+    --van-notice-bar-padding: 0 8px;
+    --van-notice-bar-font-size: var(--app-font-xs);
+    --van-notice-bar-line-height: 18px;
+    --van-notice-bar-icon-size: 14px;
+    --van-notice-bar-icon-min-width: 20px;
+
     border-radius: var(--app-radius-md);
     overflow: hidden;
+  }
+
+  // v9：搜索区外层折叠容器（grid 0fr/1fr 过渡，结果面板展开时仍按内容自适应高度）
+  &__search {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows 0.22s ease,
+      opacity 0.18s ease;
+
+    > :deep(.shop-search) {
+      min-height: 0;
+      overflow: hidden;
+    }
+  }
+
+  // v9 R2：tabs 收紧到 38px（点餐/评价）；点餐态只占 header 高度（body 占满剩余）
+  &__tabs {
+    --van-tabs-line-height: 38px;
+
+    flex-shrink: 0;
+  }
+
+  // v9 R2：评价态——tabs 占满剩余视口高度，内容区独立滚动（header 固定，滚轮/触摸可滚到底）
+  &__tabs--review {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+
+    :deep(.van-tabs__wrap) {
+      flex-shrink: 0;
+    }
+
+    :deep(.van-tabs__content) {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
   }
 
   &__body {
@@ -833,7 +987,9 @@ onBeforeUnmount(() => {
     // 滚动定位留白：scrollIntoView 时把菜品行抬离底部固定条（购物车条/拼单入口）
     scroll-padding-bottom: 220px;
     scroll-padding-top: 48px;
-    padding-bottom: 180px; // 预留购物车条 + 悬浮拼单入口高度（D-05）
+
+    // v9 R3（D-02）：180 → 220px——末分组「其他」在 390×844 展开/收起态都能贴顶（原滚到底仍差 ~25px）
+    padding-bottom: 220px; // 预留购物车条 + 悬浮拼单入口高度（D-05）
     background: linear-gradient(180deg, #ffc08f 0%, #ffdcbd 300px, #fff3e6 100%);
     box-sizing: border-box;
   }
@@ -844,7 +1000,7 @@ onBeforeUnmount(() => {
     top: 0;
     z-index: 2;
     margin: 0;
-    padding: var(--app-space-3) var(--app-space-4) var(--app-space-1);
+    padding: 10px var(--app-space-4) 6px;
     color: var(--app-color-text-1);
     font-size: var(--app-font-md);
     font-weight: var(--app-font-weight-bold);
@@ -885,6 +1041,40 @@ onBeforeUnmount(() => {
     &--active {
       background: linear-gradient(90deg, var(--app-color-success), #2fca8a);
       box-shadow: 0 4px 12px rgba(7, 193, 96, 0.35);
+    }
+  }
+
+  // v9：下拉收起态——隐藏 hero / 店铺信息 / 店内搜索（仅留 nav + tabs），商品区占屏 ≥80%
+  // 仅用 class + 高度/透明度过渡控制，DOM 保留（hero 实拍图仍可被断言）
+  &--collapsed {
+    .menu-page__shop {
+      padding-top: 0;
+      padding-bottom: 0;
+      border-bottom-color: transparent;
+    }
+
+    .menu-page__hero {
+      height: 0;
+      opacity: 0;
+    }
+
+    .menu-page__shop-body {
+      max-height: 0;
+      margin-top: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      opacity: 0;
+    }
+
+    .menu-page__search {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      pointer-events: none;
+
+      > :deep(.shop-search) {
+        padding-top: 0;
+        padding-bottom: 0;
+      }
     }
   }
 }

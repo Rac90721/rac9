@@ -287,7 +287,8 @@ onMounted(() => {
     }
   }
 
-  &__shop-img {
+  // v9 R3：复合选择器提特异性（0,3,0），固定 52×52 与 AppImage 默认 100% 解耦（任何 CSS 顺序生效）
+  &__shop-img:is(.van-image, .app-image__fallback) {
     flex-shrink: 0;
     width: 52px;
     height: 52px;
@@ -361,7 +362,8 @@ onMounted(() => {
     }
   }
 
-  &__product-img {
+  // v9 R3：复合选择器提特异性（0,3,0），固定 52×52 与 AppImage 默认 100% 解耦（任何 CSS 顺序生效）
+  &__product-img:is(.van-image, .app-image__fallback) {
     flex-shrink: 0;
     width: 52px;
     height: 52px;

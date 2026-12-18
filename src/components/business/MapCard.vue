@@ -1,5 +1,5 @@
 <template>
-  <div class="map-card">
+  <div class="map-card" :class="{ 'map-card--passive': passive }">
     <div class="map-card__head">
       <div class="map-card__head-left">
         <span class="map-card__title">{{ title }}</span>
@@ -80,6 +80,12 @@ interface Props {
   stale?: boolean
   showRider?: boolean
   statusText?: string
+  /**
+   * v9：被动展示模式（嵌在滚动列表里的档口小地图用）。
+   * 内嵌地图禁用指针事件（触摸/滚轮全部穿透给列表滚动，Leaflet 不再吞手势）；
+   * 「查看大图」按钮与大图弹层仍可点击/交互（弹层地图不受影响）。
+   */
+  passive?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -96,6 +102,7 @@ const props = withDefaults(defineProps<Props>(), {
   stale: false,
   showRider: false,
   statusText: '',
+  passive: false,
 })
 
 const hasLocation = computed(() => props.startLngLat !== null || props.endLngLat !== null)
@@ -153,6 +160,16 @@ const expanded = ref(false)
 
     :deep(.amap-route__container) {
       height: 100%;
+    }
+  }
+
+  // v9：passive 模式——内嵌小地图不接手势（穿透给外层列表滚动）；弹层地图不受影响
+  &--passive &__map {
+    pointer-events: none;
+
+    :deep(.leaflet-container),
+    :deep(.leaflet-container *) {
+      pointer-events: none !important;
     }
   }
 
