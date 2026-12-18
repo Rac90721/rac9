@@ -13,6 +13,8 @@ import { setupApiMock } from './mock/api'
  * 4. 可达性：Tab 聚焦 header 可见 2px 主色描边 · prefers-reduced-motion 下箭头/卡片 transition 归零
  * 5. 响应式：390×844 / 360×800 / 390×664 / 320 无横向溢出 · 行高 ≥44（390/360）· 末项可滚出底栏
  * 6. 形态保真：2 独立卡白卡 + 17 个 key 齐 · 徽标 active = danger-soft + 价格红 + 5px 红点 · 危险行红点 opacity 1
+ * 7. （v11 QA P3 修复）分隔线起点 == 行文字起点（left 53）；退出登录危险行文字在面板实际合成底色上对比度 ≥4.5；
+ *    reduced-motion 下 .opt-group / 卡片/行/箭头/图标/面板全部 transition-duration 0s
  */
 
 test.use({ viewport: { width: 390, height: 844 } })
@@ -116,6 +118,68 @@ function expectPx(actual: string, expected: number, label = '', tol = 0.5): void
   const value = Number.parseFloat(actual)
   expect(Number.isFinite(value), `${label} 非数值：${actual}`).toBe(true)
   expect(Math.abs(value - expected), `${label}：${actual} vs ${expected}px`).toBeLessThanOrEqual(tol)
+}
+
+/** 元素文字色对其「实际合成背景」的 WCAG 对比度（沿祖先逐层 alpha 合成，支持 rgb()/color(srgb …)） */
+async function contrastOf(
+  page: Page,
+  selector: string,
+): Promise<{ ratio: number; fg: string; base: string } | null> {
+  const el = page.locator(selector).first()
+  await expect(el).toHaveCount(1)
+  return el.evaluate((node) => {
+    const parse = (c: string): { r: number; g: number; b: number; a: number } | null => {
+      let m = c.match(/^rgba?\(([^)]+)\)$/)
+      if (m) {
+        const p = m[1]!.split(/[\s,/]+/).filter(Boolean).map(Number)
+        return { r: p[0]!, g: p[1]!, b: p[2]!, a: p[3] ?? 1 }
+      }
+      m = c.match(/^color\(srgb\s+([^)]+)\)$/)
+      if (m) {
+        const p = m[1]!.split(/[\s/]+/).filter(Boolean).map(Number)
+        return { r: p[0]! * 255, g: p[1]! * 255, b: p[2]! * 255, a: p[3] ?? 1 }
+      }
+      return null
+    }
+    const lum = (c: { r: number; g: number; b: number }): number => {
+      const f = (v: number): number => {
+        const x = v / 255
+        return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)
+      }
+      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+    }
+    const layers: { r: number; g: number; b: number; a: number }[] = []
+    let cur: Element | null = node
+    while (cur) {
+      const bg = parse(getComputedStyle(cur).backgroundColor)
+      if (bg && bg.a > 0) {
+        layers.push(bg)
+        if (bg.a >= 1) break
+      }
+      cur = cur.parentElement
+    }
+    let base = { r: 255, g: 255, b: 255 }
+    for (let i = layers.length - 1; i >= 0; i -= 1) {
+      const l = layers[i]!
+      base = {
+        r: l.r * l.a + base.r * (1 - l.a),
+        g: l.g * l.a + base.g * (1 - l.a),
+        b: l.b * l.a + base.b * (1 - l.a),
+      }
+    }
+    const fg = parse(getComputedStyle(node).color)
+    if (!fg) return null
+    const L1 = lum(base)
+    const L2 = lum(fg)
+    const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)
+    const hex = (c: { r: number; g: number; b: number }): string =>
+      `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`
+    return {
+      ratio: Math.round(ratio * 100) / 100,
+      fg: hex(fg),
+      base: hex(base),
+    }
+  })
 }
 
 test('v11 去「共 N 项」：.opt-group__summary 为 0 · 4 个 header 无数量摘要文本 · 右侧仅 28×28 软底圆 chevron', async ({
@@ -412,7 +476,7 @@ test('v11 尺寸与对齐（390×844）：header 60 / 图标 36 与 40 / chevron
     `行文字左线 ${firstRowLabel.x} vs 标题左线 ${titleBox.x}`,
   ).toBeLessThanOrEqual(2)
 
-  // 行：圆点 6 / opacity .35、值 12/46%、分隔线 left 63 right 12
+  // 行：圆点 6 / opacity .35、值 12/46%、分隔线 left 53（= 行文字起点）right 12
   const dot = await computed(page, '[data-opt-panel="records"] .opt-a__dot', [
     'width',
     'height',
@@ -435,9 +499,25 @@ test('v11 尺寸与对齐（390×844）：header 60 / 图标 36 与 40 / chevron
     ['left', 'right', 'height', 'background-color'],
     '::before',
   )
-  expectPx(separator.left, 63, '分隔线 left', 0.1)
+  expectPx(separator.left, 53, '分隔线 left', 0.1)
   expectPx(separator.right, 12, '分隔线 right', 0.1)
   expectPx(separator.height, 1, '分隔线高', 0.1)
+
+  // D1（v11 QA P3）：分隔线起点 == 行文字起点（左偏移相对行自身 = padding-left 37 + 圆点 6 + gap 10 = 53）
+  const secondRow = page.locator('[data-opt-panel="records"] [data-opt-key]').nth(1)
+  const secondRowBox = await secondRow.boundingBox()
+  const secondLabelBox = await secondRow.locator('.opt-a__row-label').boundingBox()
+  const labelOffsetInRow = (secondLabelBox?.x ?? 0) - (secondRowBox?.x ?? 0)
+  expect(
+    Math.abs(Number.parseFloat(separator.left) - labelOffsetInRow),
+    `分隔线 left ${separator.left} vs 行文字左偏移 ${labelOffsetInRow}`,
+  ).toBeLessThanOrEqual(1)
+  // 分隔线绝对 x（行左 + left）== header 标题左线（±1px）
+  const dividerAbsX = (secondRowBox?.x ?? 0) + Number.parseFloat(separator.left)
+  expect(
+    Math.abs(dividerAbsX - titleBox.x),
+    `分隔线绝对 x ${dividerAbsX} vs 标题左线 ${titleBox.x}`,
+  ).toBeLessThanOrEqual(1)
 
   // 单开手风琴：切到 personal → records 自动收起；再点收起
   await openGroup(page, 'personal')
@@ -456,9 +536,11 @@ test('v11 可达性与动效：Tab 聚焦 header 2px 主色描边 · reduced-mot
   await loginStudent(page)
   await gotoUser(page)
 
-  // 常规：箭头/卡片有过渡（证明动效未被误删）
+  // 常规：箭头 / 卡片 / 折叠栏（阴影+边框）有过渡（证明动效未被误删）
   const arrowTransition = await computed(page, '.opt-group__arrow', ['transition-duration'])
   expect(arrowTransition['transition-duration']).toContain('0.2s')
+  const groupTransition = await computed(page, '.opt-group', ['transition-duration'])
+  expect(groupTransition['transition-duration']).toContain('0.12s')
 
   // 键盘 Tab 走到「个人信息」header → focus-visible 2px solid 主色描边
   let found = false
@@ -490,19 +572,32 @@ test('v11 可达性与动效：Tab 聚焦 header 2px 主色描边 · reduced-mot
   expect(outline.color).toBe('rgb(255, 107, 53)')
   expect(outline.offset).toBe('-2px')
 
-  // reduced-motion：箭头 / header 图标 / 独立卡过渡归零
+  // reduced-motion（D3）：折叠栏（阴影/边框）/ 箭头 / 图标 / 独立卡 / 资产格 / 等级卡 / 会员行 / 进度条 / 面板 全部归零
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  // 展开「个人信息」让面板渲染出来（reduce 下应无入场动画）
+  await page.locator('[data-opt-group="personal"]').click()
+  await expect(page.locator('[data-opt-panel="personal"]')).toHaveCount(1)
   const durations = await page.evaluate(() => {
     const read = (selector: string): string[] => {
       const el = document.querySelector<HTMLElement>(selector)
       if (!el) return ['missing']
       return getComputedStyle(el).transitionDuration.split(',').map((v) => v.trim())
     }
+    const readAnim = (selector: string): string => {
+      const el = document.querySelector<HTMLElement>(selector)
+      return el ? getComputedStyle(el).animationDuration : '0s'
+    }
     return {
-      arrow: read('.opt-group__arrow'),
+      group: read('.opt-group'),
+      header: read('.opt-group__header'),
       icon: read('.opt-group__icon'),
+      arrow: read('.opt-group__arrow'),
       card: read('.opt-a__card'),
-      row: read('.user-page__asset'),
+      asset: read('.user-page__asset'),
+      levelCard: read('.user-page__level-card'),
+      memberRow: read('.user-page__member-row'),
+      levelFill: read('.user-page__level-fill'),
+      panelAnim: [readAnim('.opt-group__panel')],
     }
   })
   for (const [key, value] of Object.entries(durations)) {
@@ -702,12 +797,35 @@ test('v11 形态保真：17 个 key 齐 · 徽标 active = danger-soft + 价格�
   }
   expect(count).toBe(17)
 
-  // 危险行（退出登录）：红字 + 红点 opacity 1（普通行 0.35）
+  // 危险行（退出登录）：价格红文字（D2：原 --app-color-danger 在面板浅底仅 ≈4.2）+ 圆点仍 danger 红 + opacity 1
   await openGroup(page, 'system')
   const dangerLabel = await computed(page, '[data-opt-panel="system"] .opt-a__row--danger .opt-a__row-label', [
     'color',
   ])
-  expect(dangerLabel.color).toBe('rgb(238, 10, 36)')
+  expect(dangerLabel.color).toBe('rgb(207, 42, 31)') // --app-color-price #cf2a1f
+  const dangerChevron = await computed(page, '[data-opt-panel="system"] .opt-a__row--danger .opt-a__chevron', [
+    'color',
+  ])
+  expect(dangerChevron.color).toBe('rgb(207, 42, 31)')
+
+  // D2：实际合成底色（面板 color-mix 浅底 + 行透明）下对比度 ≥4.5（WCAG AA）
+  const dangerContrast = await contrastOf(
+    page,
+    '[data-opt-panel="system"] .opt-a__row--danger .opt-a__row-label',
+  )
+  expect(dangerContrast, '未取到危险行对比度').not.toBeNull()
+  console.log(
+    `[v11 D2] danger label fg=${dangerContrast!.fg} on effective bg=${dangerContrast!.base} → contrast ${dangerContrast!.ratio}`,
+  )
+  expect(
+    dangerContrast!.ratio,
+    `危险行文字对比度 ${dangerContrast!.ratio} < 4.5（fg ${dangerContrast!.fg} / bg ${dangerContrast!.base}）`,
+  ).toBeGreaterThanOrEqual(4.5)
+  const normalContrast = await contrastOf(
+    page,
+    '[data-opt-panel="system"] .opt-a__row:not(.opt-a__row--danger) .opt-a__row-label',
+  )
+  expect(normalContrast!.ratio, `普通行文字对比度 ${normalContrast!.ratio}`).toBeGreaterThanOrEqual(4.5)
   const dangerDot = await computed(
     page,
     '[data-opt-panel="system"] .opt-a__row--danger .opt-a__dot',

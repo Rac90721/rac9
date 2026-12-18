@@ -181,8 +181,10 @@ const emit = defineEmits<{ (e: 'toggle'): void }>()
   }
 }
 
-// v11 可达性：降低动效时箭头/图标/面板不做过渡与动画
+// v11 可达性：降低动效时卡片/箭头/图标/面板不做过渡与动画
 @media (prefers-reduced-motion: reduce) {
+  .opt-group,
+  .opt-group--open,
   .opt-group__header,
   .opt-group__icon,
   .opt-group__arrow,

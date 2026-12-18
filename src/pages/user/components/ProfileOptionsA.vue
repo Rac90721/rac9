@@ -204,13 +204,13 @@ function toggle(key: GroupKey): void {
     cursor: pointer;
     transition: background-color var(--app-dur-press) ease;
 
-    // 分隔线从文字起点（63px = panel 10 + padding 37 + dot 6 + gap 10）开始，右到 12px
+    // 分隔线从文字起点开始：行内文字左偏移 = padding-left 37 + 圆点 6 + gap 10 = 53px（相对行自身），右到 12px
     & + &::before {
       content: '';
       position: absolute;
       top: 0;
       right: 12px;
-      left: 63px;
+      left: 53px;
       height: 1px;
       background: var(--app-hairline);
     }
@@ -257,9 +257,10 @@ function toggle(key: GroupKey): void {
     text-overflow: ellipsis;
   }
 
+  // 危险行文字/箭头用价格红（--app-color-price，在面板浅底上对比 ≥4.5；原 --app-color-danger 仅 ≈4.2）
   &__row--danger &__row-label,
   &__row--danger &__chevron {
-    color: var(--app-color-danger);
+    color: var(--app-color-price);
   }
 
   &__row--danger &__dot {
