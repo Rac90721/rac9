@@ -68,8 +68,6 @@ export interface ProfileOptionGroup {
   icon: string
   /** 一级副标：标题下一行小字，提示本栏内容（「选项栏内容相关」一眼可见） */
   desc: string
-  /** 一级栏右侧摘要副标（数量） */
-  summary: string
   options: ProfileOption[]
 }
 
@@ -236,7 +234,6 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
         label: '个人信息',
         icon: 'contact-o',
         desc: '资料 · 地址 · 偏好 · 短语',
-        summary: `共 ${personal.length} 项`,
         options: personal,
       },
       {
@@ -244,7 +241,6 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
         label: '我的权益',
         icon: 'vip-card-o',
         desc: '优惠券 · 会员 · 徽章',
-        summary: `共 ${benefits.length} 项`,
         options: benefits,
       },
       {
@@ -252,7 +248,6 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
         label: '记录与服务',
         icon: 'notes-o',
         desc: '足迹 · 拼单 · 晒单 · 工单 · 客服',
-        summary: `共 ${records.length} 项`,
         options: records,
       },
       {
@@ -260,7 +255,6 @@ export function useProfileOptions(couponCount: ComputedRef<number>) {
         label: '系统设置',
         icon: 'setting-o',
         desc: '主题 · 通用 · 退出',
-        summary: `共 ${system.length} 项`,
         options: system,
       },
     ]
