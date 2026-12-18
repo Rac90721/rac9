@@ -225,7 +225,7 @@ function goProfileEdit(): void {
   void router.push('/student/user/profile-edit')
 }
 
-const appVersion = '8.0.0'
+const appVersion = '9.0.0'
 
 function go(path: string): void {
   void router.push(path)

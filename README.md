@@ -12,7 +12,7 @@
 [![Vant 4](https://img.shields.io/badge/Vant-4.10-07c160?style=flat-square)](https://vant-ui.github.io/vant/)
 [![TailwindCSS 3](https://img.shields.io/badge/TailwindCSS-3.4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Vitest](https://img.shields.io/badge/Vitest-508_tests-6e9f18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Playwright](https://img.shields.io/badge/Playwright-E2E_32用例（核心链路%2B拼单双页%2B骑手%2B资料隔离）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-E2E_42用例（核心链路%2B拼单双页%2B骑手%2B资料隔离）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![TypeScript 0 any](https://img.shields.io/badge/TS-0_any-3178c6?style=flat-square)](https://www.typescriptlang.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-9-f69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io/)
 
@@ -148,9 +148,9 @@ pnpm lint:style       # Stylelint
 pnpm build            # 生产构建（含类型检查）
 ```
 
-## 📌 联调状态（v8.0.0 · Mock 演示版）
+## 📌 联调状态（v9.0.0 · Mock 演示版）
 
-- 版本：`rac9 v8.0.0`（我的页底部可见，`package.json` 同版本）。当前分支 `feat/v8`（PR #4，基于 `feat/v7`）。
+- 版本：`rac9 v9.0.0`（我的页底部可见，`package.json` 同版本）。当前分支 `feat/v9`（基于 `feat/v8`）。
 - 图片：`src/assets/images/**` 已落地 **224 张素材**——**191 张菜名实物图**（`dishes/named/nNNN.webp`，v8 一菜一图，288×288 webp 单张 ≤18KB，合计约 1736KB）+
   **33 张品类图**（`dishes/gen-*.webp`，含 9 个 fallback 菜名回落 + 店铺/金刚区品类，v6 ImageGen 素材 288×288，合计 ≈326KB）。
   v8 实物图来自公开图片按菜名检索（`deliverables/qa-acceptance/v8/manifest_raw.json` 留全部 URL），已裁去图库水印并替换带广告字样/错配的图片（共替换 50 张、裁水印带 107 张），
@@ -189,6 +189,18 @@ pnpm build            # 生产构建（含类型检查）
 
 
 ---
+
+## 🎉 v9.0.0 · 档口页比例重构（首屏商品优先 · 下拉自动收起 · 地图移底不抢手势）
+
+- 版本：`rac9 v9.0.0`。分支 `feat/v9`（基于 `feat/v8`）。
+- 背景：用户反馈档口页首屏被店铺区占据（头图 128 + 店铺信息/两行公告合计 271px），列表最前还排着 248px「商家位置」地图卡 → 首屏商品仅 ~116px（约 1 个菜），且列表内 Leaflet 地图吞手势（「只拉地图」）。
+- 首屏压缩：hero 128→84px；评分 4.6 · 月售 · 起送/打包/配送单行不换行（11px）；公告单行省略 28px；店内搜索 58→40px；Tabs 44→38px → 列表 top 419→287px，首屏完整可见菜品 0–1→**3 个**（360×800 亦 ≥3 且无横向溢出）。
+- 下拉自动收起：`.menu-page__list` 滚动 >28px 自动平滑收起头图/店铺信息/公告/店内搜索（高度→0，DOM 保留），只留导航栏店名 + 点餐/评价 Tabs，商品区占屏约 **83%**（698px、一屏 5 菜）；滚回顶部 <6px 自动展开（28/6 滞回防抖）；切「评价」Tab 自动展开、切回点餐按 scrollTop 重判；切档口重置。
+- 地图：商家位置卡移至列表底部（所有分组之后、「已经到底啦」之前）；`MapCard` 新增 `passive` prop——档口列表内嵌地图 `pointer-events:none`，触摸/滚轮全部穿透给列表；「查看大图」弹层内地图仍可拖拽/缩放；订单详情、配送跟踪不受影响。
+- 评价 Tab 修复（既有 bug）：评价内容超高时 `van-nav-bar__placeholder` 不再被 flex 压扁（店铺头完整在导航之下）；评价内容区改为独立滚动容器（tabs 贴底、可滚到底看最后一条评价）。
+- 图片尺寸修复（既有 P1）：`AppImage` 默认尺寸改非 scoped `div.app-image` 低特异性（不再与业务类同权重靠 CSS 插入顺序决胜）；ShopSearchBar 48 / CartPopup 44 / 拼单房行 48 / 历史 52 固定尺寸类提权 → 店内搜索结果行 374→73px（图 358→48）、购物车弹层行 382→68px（图 358→44）、评价图 106→84px、猜你喜欢/推荐轨恢复 5:4（165×132 / 140×112）。
+- 门禁：`pnpm test` 508/508（45 文件）· `pnpm e2e` 42/42 · type-check / eslint / stylelint 0 · dist 3,968,260B；QA 报告 `deliverables/qa-acceptance/v9/qa-report-v9.md`、`qa-report-v9-r2.md`。
+- 残留观察（P3，不阻断）：拼单悬浮钮在部分滚动位与某菜 + 按钮/文字相交（v8 既有）；列表/评价底部留白约 145px。
 
 ## 🎉 v8.0.0 · 一菜一图（200 菜名逐菜实物照）
 
