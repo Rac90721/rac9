@@ -987,7 +987,9 @@ onBeforeUnmount(() => {
     // 滚动定位留白：scrollIntoView 时把菜品行抬离底部固定条（购物车条/拼单入口）
     scroll-padding-bottom: 220px;
     scroll-padding-top: 48px;
-    padding-bottom: 180px; // 预留购物车条 + 悬浮拼单入口高度（D-05）
+
+    // v9 R3（D-02）：180 → 220px——末分组「其他」在 390×844 展开/收起态都能贴顶（原滚到底仍差 ~25px）
+    padding-bottom: 220px; // 预留购物车条 + 悬浮拼单入口高度（D-05）
     background: linear-gradient(180deg, #ffc08f 0%, #ffdcbd 300px, #fff3e6 100%);
     box-sizing: border-box;
   }

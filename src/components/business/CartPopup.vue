@@ -138,7 +138,8 @@ function onClear(): void {
     }
   }
 
-  &__img {
+  // v9 R3：复合选择器提特异性（0,3,0），固定 44×44 与 AppImage 默认 100% 解耦（任何 CSS 顺序生效）
+  &__img:is(.van-image, .app-image__fallback) {
     flex-shrink: 0;
     width: 44px;
     height: 44px;

@@ -383,3 +383,85 @@ test.describe('v9 窄屏 360×800', () => {
     expect(errors, errors.join('\n')).toEqual([])
   })
 })
+
+/** 某分组（index）相对滚动容器顶部的偏移绝对值 */
+async function groupOffset(page: Page, index: number): Promise<number> {
+  return page.evaluate((idx) => {
+    const list = document.querySelector('.menu-page__list') as HTMLElement | null
+    const secs = Array.from(document.querySelectorAll('.menu-page__group')) as HTMLElement[]
+    const sec = secs[idx]
+    if (!list || !sec) return 999
+    return Math.round(Math.abs(sec.getBoundingClientRect().top - list.getBoundingClientRect().top))
+  }, index)
+}
+
+test('v9 R3 分类锚点：展开态点末分类「其他」390×844 贴顶 ≤8 且高亮=其他', async ({ page }) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+
+  await page.goto('/#/student/shop/101')
+  await expect(page.locator('.dish-item').first()).toBeVisible({ timeout: 15_000 })
+  await page.waitForTimeout(400)
+
+  const asides = page.locator('.menu-page__aside-item')
+  await expect(asides).toHaveCount(6)
+  await expect(page.locator('.menu-page__group')).toHaveCount(6)
+
+  // 展开态点最后一个分类「其他」：等平滑滚动 + 折叠过渡稳定后仍要贴顶（D-02：原差 ~25px）
+  await asides.last().click()
+  await expect
+    .poll(async () => groupOffset(page, 5), { timeout: 8_000 })
+    .toBeLessThanOrEqual(8)
+  await page.waitForTimeout(600) // 等 0.22s 折叠过渡 + 平滑滚动余量
+  expect(await groupOffset(page, 5), '末分组贴顶误差 ≤8').toBeLessThanOrEqual(8)
+  await expect(asides.last()).toHaveClass(/menu-page__aside-item--active/, { timeout: 2_000 })
+  await expect(page.locator('.menu-page')).toHaveClass(/menu-page--collapsed/)
+  // 底部内容完整可达
+  await expect(page.locator('.menu-page__list-bottom')).toBeVisible()
+  await expect(page.locator('.menu-page__map-wrap .map-card')).toBeVisible()
+
+  expect(errors, errors.join('\n')).toEqual([])
+})
+
+test('v9 R3 分类锚点：收起态点第 1 组回到顶部并展开 · 中间组（第 4 组）贴顶 ≤8', async ({ page }) => {
+  await setupApiMock(page)
+  const errors = collectErrors(page)
+
+  await page.goto('/#/student/shop/101')
+  await expect(page.locator('.dish-item').first()).toBeVisible({ timeout: 15_000 })
+  await page.waitForTimeout(400)
+  const asides = page.locator('.menu-page__aside-item')
+
+  // 先滚到 400 进入收起态
+  await page.evaluate(() => {
+    const list = document.querySelector('.menu-page__list') as HTMLElement
+    list.scrollTop = 400
+  })
+  await expect(page.locator('.menu-page')).toHaveClass(/menu-page--collapsed/, { timeout: 3_000 })
+  await page.waitForTimeout(450)
+
+  // 收起态点第 1 组 → 回到顶部并自动展开
+  await asides.nth(0).click()
+  await expect.poll(async () => groupOffset(page, 0), { timeout: 8_000 }).toBeLessThanOrEqual(8)
+  await expect(page.locator('.menu-page')).not.toHaveClass(/menu-page--collapsed/, {
+    timeout: 4_000,
+  })
+  await expect(asides.nth(0)).toHaveClass(/menu-page__aside-item--active/, { timeout: 2_000 })
+  await page.waitForTimeout(450)
+  expect(await groupOffset(page, 0), '第 1 组贴顶').toBeLessThanOrEqual(8)
+
+  // 再滚到 900（收起态）点中间第 4 组 → 贴顶 ≤8 且高亮跟随
+  await page.evaluate(() => {
+    const list = document.querySelector('.menu-page__list') as HTMLElement
+    list.scrollTop = 900
+  })
+  await expect(page.locator('.menu-page')).toHaveClass(/menu-page--collapsed/, { timeout: 3_000 })
+  await page.waitForTimeout(450)
+  await asides.nth(3).click()
+  await expect.poll(async () => groupOffset(page, 3), { timeout: 8_000 }).toBeLessThanOrEqual(8)
+  await page.waitForTimeout(450)
+  expect(await groupOffset(page, 3), '第 4 组贴顶误差 ≤8').toBeLessThanOrEqual(8)
+  await expect(asides.nth(3)).toHaveClass(/menu-page__aside-item--active/, { timeout: 2_000 })
+
+  expect(errors, errors.join('\n')).toEqual([])
+})

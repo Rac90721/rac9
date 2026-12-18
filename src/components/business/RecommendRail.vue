@@ -95,9 +95,11 @@ function imageOf(item: RecommendItem): string | undefined {
     }
   }
 
+  // v9 R3：height:auto 覆盖 AppImage 默认 height:100%（否则图片撑满卡片高度、body 被 overflow:hidden 裁掉），按 5:4 宽高比显示
   &__img {
     display: block;
     width: 100%;
+    height: auto;
     aspect-ratio: 5 / 4;
   }
 

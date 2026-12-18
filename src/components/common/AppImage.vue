@@ -65,13 +65,19 @@ watch(
 )
 </script>
 
-<style scoped lang="scss">
-.app-image {
+<!-- v9 R3（D-01 修复）：默认尺寸规则**非 scoped** 的 `div.app-image` → 特异性 (0,1,1)：
+     - 低于业务固定尺寸类（`.shop-search__img[data-v]` = (0,2,0) 及本方复合选择器 (0,3,0)）→ 任何 CSS 插入顺序都能覆盖；
+     - 高于 Vant 基础规则（`.van-image` (0,1,0)）→ 未显式设尺寸处仍默认 100%/100%（GuessLikeGrid 等按原样渲染）。
+     注：scoped 内写 `:where(.app-image)` 会被 Vue 编译成 `:where(.app-image[data-v-xxx])`（整体特异性 0），不够稳，故用非 scoped 单类 + 元素写法。 -->
+<style lang="scss">
+div.app-image {
   width: 100%;
   height: 100%;
   border-radius: inherit;
 }
+</style>
 
+<style scoped lang="scss">
 // 兜底色块：主色柔化底（不使用纯灰块）
 .app-image__fallback {
   display: flex;

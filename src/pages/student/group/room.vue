@@ -440,7 +440,8 @@ onMounted(() => {
     box-shadow: var(--app-shadow-card);
   }
 
-  &__line-img {
+  // v9 R3：复合选择器提特异性（0,3,0），固定 48×48 与 AppImage 默认 100% 解耦（任何 CSS 顺序生效）
+  &__line-img:is(.van-image, .app-image__fallback) {
     flex-shrink: 0;
     width: 48px;
     height: 48px;
