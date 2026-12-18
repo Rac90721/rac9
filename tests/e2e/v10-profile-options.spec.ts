@@ -10,7 +10,8 @@ import { setupApiMock } from './mock/api'
  * + 17 个可点项（15 旧入口 + 个人资料 + 退出登录）。
  *
  * 用例：
- * 1. 结构：2 独立卡 + 4 折叠一级（标题 + 一级副标 + 共 N 项 + aria-expanded=false）+ 无原型残留
+ * 1. 结构：2 独立卡 + 4 折叠一级（标题 + 一级副标 + aria-expanded=false）+ 无原型残留
+ *    （v11：右侧「共 N 项」已按用户要求删除 → 断言 .opt-group__summary 计数 0、header 内无 /共 N 项/）
  * 2. 17 个 key 映射：消息/邀请为独立一级（不在任何面板内）+ 4 组二级 key 与文案
  * 3. 手风琴交互：单开 / 再点收起 / aria-expanded 同步 / 列表高度随展开收起变化
  * 4. 13 个路由 key 逐一从我的页点进去落到正确路由
@@ -47,17 +48,12 @@ async function loginStudent(page: Page): Promise<void> {
   await expect(page).not.toHaveURL(/\/login/)
 }
 
-/** 4 个折叠一级（名称 + 一级副标 + 右侧数量摘要） */
-const GROUPS: { key: GroupKey; label: string; desc: string; summary: string }[] = [
-  { key: 'personal', label: '个人信息', desc: '资料 · 地址 · 偏好 · 短语', summary: '共 4 项' },
-  { key: 'benefits', label: '我的权益', desc: '优惠券 · 会员 · 徽章', summary: '共 3 项' },
-  {
-    key: 'records',
-    label: '记录与服务',
-    desc: '足迹 · 拼单 · 晒单 · 工单 · 客服',
-    summary: '共 5 项',
-  },
-  { key: 'system', label: '系统设置', desc: '主题 · 通用 · 退出', summary: '共 3 项' },
+/** 4 个折叠一级（名称 + 一级副标；v11 已删除右侧「共 N 项」摘要） */
+const GROUPS: { key: GroupKey; label: string; desc: string }[] = [
+  { key: 'personal', label: '个人信息', desc: '资料 · 地址 · 偏好 · 短语' },
+  { key: 'benefits', label: '我的权益', desc: '优惠券 · 会员 · 徽章' },
+  { key: 'records', label: '记录与服务', desc: '足迹 · 拼单 · 晒单 · 工单 · 客服' },
+  { key: 'system', label: '系统设置', desc: '主题 · 通用 · 退出' },
 ]
 
 const GROUP_KEYS: GroupKey[] = ['personal', 'benefits', 'records', 'system']
@@ -132,7 +128,6 @@ async function expectNoOverflow(page: Page): Promise<void> {
       '[data-opt-group]',
       '.opt-group__title',
       '.opt-group__desc',
-      '.opt-group__summary',
     ].join(', ')
     document.querySelectorAll<HTMLElement>(selectors).forEach((el) => {
       if (el.scrollWidth > el.clientWidth + 1) {
@@ -148,7 +143,7 @@ async function expectNoOverflow(page: Page): Promise<void> {
   expect(report.bad, `选项文字溢出：${report.bad.join(' | ')}`).toEqual([])
 }
 
-test('v10 结构：2 独立卡 + 4 折叠一级（标题/副标/共 N 项/默认收起）+ 无原型切换残留', async ({
+test('v10 结构：2 独立卡 + 4 折叠一级（标题/副标/默认收起/无共 N 项）+ 无原型切换残留', async ({
   page,
 }) => {
   await setupApiMock(page)
@@ -180,13 +175,14 @@ test('v10 结构：2 独立卡 + 4 折叠一级（标题/副标/共 N 项/默认
   await expect(inviteCard).toContainText('邀请有奖')
   await expect(inviteCard).toContainText('邀请好友 · 双方各得 3 元券包')
 
-  // ② 4 个折叠一级：标题 + 一级副标 + 共 N 项 + 默认全部收起
+  // ② 4 个折叠一级：标题 + 一级副标 + 默认全部收起；v11 起右侧不再有「共 N 项」
   await expect(page.locator('[data-opt-group]')).toHaveCount(4)
+  await expect(page.locator('.opt-group__summary')).toHaveCount(0)
   for (const group of GROUPS) {
     const header = page.locator(`[data-opt-group="${group.key}"]`)
     await expect(header).toContainText(group.label)
     await expect(header).toContainText(group.desc)
-    await expect(header).toContainText(group.summary)
+    await expect(header).not.toContainText(/共\s*\d+\s*项/)
     await expect(header).toHaveAttribute('aria-expanded', 'false')
     await expect(page.locator(`[data-opt-panel="${group.key}"]`)).toHaveCount(0)
   }

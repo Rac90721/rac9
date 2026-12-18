@@ -195,7 +195,7 @@ function goProfileEdit(): void {
   void router.push('/student/user/profile-edit')
 }
 
-const appVersion = '10.0.0'
+const appVersion = '11.0.0'
 
 function go(path: string): void {
   void router.push(path)
@@ -206,17 +206,23 @@ function go(path: string): void {
 .user-page {
   min-height: 100vh;
   padding-bottom: calc(72px + var(--app-safe-bottom));
-  background: linear-gradient(180deg, #ffe3c8 0%, #ffeddc 42%, #fff6ec 100%);
 
-  // ① 身份卡：头图用主题渐变（三主题 computed 互异）
+  // v11：页面底改主题渐变（跟随活力橙/清新绿/深邃蓝，不再硬编码暖橙）
+  background: var(--app-grad-page);
+
+  // ① 身份卡：头图用主题渐变（三主题 computed 互异，全页唯一彩色重块）
   &__profile-card {
     position: relative;
     display: flex;
     align-items: center;
-    min-height: 172px;
-    padding: var(--app-space-6) var(--app-space-4);
-    border-radius: 0 0 var(--app-radius-xl) var(--app-radius-xl);
+
+    // div 默认 content-box：显式 border-box，min-height 168 即卡片总高（v10 实际 220 → v11 168，首屏多露 ~52px）
+    box-sizing: border-box;
+    min-height: 168px;
+    padding: 24px 16px 30px; // 下缘多留 14px 给资产白卡上提重叠让位
+    border-radius: 0 0 22px 22px;
     background: var(--app-grad-hero);
+    box-shadow: 0 8px 18px rgb(31 35 41 / 12%);
     overflow: hidden;
     cursor: pointer;
   }
@@ -229,9 +235,10 @@ function go(path: string): void {
     width: 56px;
     height: 56px;
     margin-right: var(--app-space-3);
-    border: 2px solid rgb(255 255 255 / 65%);
+    border: 2px solid rgb(255 255 255 / 78%);
     border-radius: 50%;
     background: rgb(255 255 255 / 22%);
+    box-shadow: 0 3px 8px rgb(0 0 0 / 14%);
   }
 
   &__profile-info {
@@ -267,40 +274,69 @@ function go(path: string): void {
     border-radius: var(--app-radius-pill);
     color: var(--app-color-primary-deep);
     font-size: var(--app-font-xs);
-    font-weight: var(--app-font-weight-medium);
-    background: rgb(255 255 255 / 88%);
+    font-weight: 600;
+    background: #fff;
   }
 
   &__student-no {
-    color: rgb(255 255 255 / 85%);
+    color: rgb(255 255 255 / 88%);
     font-size: var(--app-font-xs);
   }
 
-  // ② 核心资产 4 格
+  // ② 核心资产 4 格（v11 白卡：上提 18px 压住头图下缘，竖发丝线分隔）
   &__assets {
+    position: relative;
+    z-index: 1;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    margin: var(--app-space-3) var(--app-space-3) 0;
-    padding: var(--app-space-3) 0;
-    border-radius: var(--app-radius-xl);
-    background: linear-gradient(135deg, #ffd5b2 0%, #ffe6cf 100%);
-    box-shadow: var(--app-shadow-card-2);
+    margin: -18px 12px 0;
+    padding: 14px 0 12px;
+    border: 1px solid var(--app-surface-border);
+    border-radius: 18px;
+    background: var(--app-surface);
+    box-shadow: var(--app-shadow-surface-up);
   }
 
   &__asset {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
+    padding: 4px 0;
     border: none;
+    border-radius: 12px;
     background: transparent;
     cursor: pointer;
+    transition: background-color var(--app-dur-press) ease;
+
+    // 格间 1px 竖线（1×22 居中，仅出现在格与格之间）
+    & + &::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 1px;
+      height: 22px;
+      background: var(--app-hairline);
+      transform: translateY(-50%);
+    }
+
+    &:active {
+      background: var(--app-color-primary-soft);
+    }
+
+    &:focus-visible {
+      outline: var(--app-focus-ring-width) solid var(--app-color-primary);
+      outline-offset: var(--app-focus-ring-offset);
+    }
   }
 
   &__asset-num {
     color: var(--app-color-text-title);
-    font-size: var(--app-font-xl);
+    font-size: 19px;
     font-weight: var(--app-font-weight-bold);
+    line-height: 24px;
     font-variant-numeric: tabular-nums;
   }
 
@@ -309,25 +345,34 @@ function go(path: string): void {
     font-size: var(--app-font-xs);
   }
 
-  // ③ 会员 · 等级卡
+  // ③ 会员 · 等级卡（v11 白卡 + 细边 + 浅影；虚线分隔 + 价格胶囊）
   &__member {
     margin: var(--app-space-3) var(--app-space-3) 0;
-    border-radius: var(--app-radius-xl);
-    background: linear-gradient(135deg, #ffdcbd 0%, #fed 100%);
-    box-shadow: var(--app-shadow-card-2);
+    border: 1px solid var(--app-surface-border);
+    border-radius: 18px;
+    background: var(--app-surface);
+    box-shadow: var(--app-shadow-surface);
     overflow: hidden;
   }
 
   &__level-card {
     display: block;
     width: 100%;
-    padding: var(--app-space-4);
+    padding: 14px 16px 12px;
     border: none;
-
-    // 透明渐变（K17 卡片渐变覆盖口径；视觉沿用外层会员·等级卡暖色底）
-    background: linear-gradient(180deg, rgb(255 255 255 / 0%) 0%, rgb(255 255 255 / 0%) 100%);
+    background: transparent;
     text-align: left;
     cursor: pointer;
+    transition: background-color var(--app-dur-press) ease;
+
+    &:active {
+      background: var(--app-color-primary-soft);
+    }
+
+    &:focus-visible {
+      outline: var(--app-focus-ring-width) solid var(--app-color-primary);
+      outline-offset: calc(var(--app-focus-ring-offset) * -1);
+    }
   }
 
   &__level-head {
@@ -338,20 +383,20 @@ function go(path: string): void {
   }
 
   &__level-name {
-    color: var(--app-color-text-1);
+    color: var(--app-color-text-title);
     font-size: var(--app-font-md);
     font-weight: var(--app-font-weight-bold);
   }
 
   &__level-gap {
     margin-left: auto;
-    color: var(--app-color-text-2);
+    color: var(--app-color-text-3);
     font-size: var(--app-font-xs);
   }
 
   &__level-bar {
     height: 6px;
-    margin-bottom: var(--app-space-2);
+    margin-bottom: 10px;
     border-radius: var(--app-radius-pill);
     background: var(--app-color-primary-soft);
     overflow: hidden;
@@ -365,7 +410,7 @@ function go(path: string): void {
   }
 
   &__level-rule {
-    color: var(--app-color-text-2);
+    color: var(--app-color-text-3);
     font-size: var(--app-font-xs);
   }
 
@@ -376,9 +421,19 @@ function go(path: string): void {
     width: 100%;
     padding: var(--app-space-3) var(--app-space-4);
     border: none;
-    border-top: 1px solid var(--app-color-border);
+    border-top: 1px dashed var(--app-hairline);
     background: transparent;
     cursor: pointer;
+    transition: background-color var(--app-dur-press) ease;
+
+    &:active {
+      background: var(--app-color-primary-soft);
+    }
+
+    &:focus-visible {
+      outline: var(--app-focus-ring-width) solid var(--app-color-primary);
+      outline-offset: calc(var(--app-focus-ring-offset) * -1);
+    }
   }
 
   &__member-title {
@@ -388,17 +443,22 @@ function go(path: string): void {
     text-align: left;
   }
 
+  // 价格胶囊：主题柔底 + 价格红（对比 ≈4.8）
   &__member-price {
+    padding: 2px 8px;
+    border-radius: var(--app-radius-pill);
     color: var(--app-color-price);
-    font-size: var(--app-font-sm);
+    font-size: 12px;
     font-weight: var(--app-font-weight-bold);
+    line-height: 16px;
+    background: var(--app-color-primary-soft);
   }
 
   // ④ 多层选项框（v10：三方案共用容器，内部形态由各自方案组件决定）
   &__list {
     display: flex;
     flex-direction: column;
-    gap: var(--app-space-2);
+    gap: 10px;
     margin: var(--app-space-3) var(--app-space-3) 0;
   }
 
@@ -471,6 +531,17 @@ function go(path: string): void {
   &__badge-progress {
     color: var(--app-color-text-3);
     font-size: 10px;
+  }
+}
+
+// v11 可达性：用户偏好降低动效时，本页卡片/行/进度条不做过渡与动画
+@media (prefers-reduced-motion: reduce) {
+  .user-page__asset,
+  .user-page__level-card,
+  .user-page__member-row,
+  .user-page__level-fill {
+    transition: none !important;
+    animation: none !important;
   }
 }
 </style>

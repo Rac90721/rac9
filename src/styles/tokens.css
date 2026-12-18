@@ -101,6 +101,19 @@
   --app-shadow-card-2: 0 2px 10px rgb(31 35 41 / 6%);
   --app-shadow-primary: 0 6px 14px rgb(255 107 53 / 28%);
 
+  /* ── v11 中性表面 Token（「我的」页美化：白卡分层 + 暖橙降噪；与主题无关，卡片恒为纯白）── */
+  --app-surface: #fff; /* 卡片底（承载主体内容的纯白面） */
+  --app-surface-border: rgb(31 35 41 / 5%); /* 卡片细边 */
+  --app-hairline: rgb(31 35 41 / 6%); /* 分隔线 / 竖分隔线 */
+  --app-surface-mute: #f3f4f6; /* 中性胶囊底（徽标默认「全部已读」） */
+  --app-shadow-surface: 0 3px 10px rgb(31 35 41 / 6%); /* 卡片默认浅影 */
+  --app-shadow-surface-up: 0 8px 20px rgb(31 35 41 / 8%), 0 1px 2px rgb(31 35 41 / 4%); /* 资产卡（上提压住头图） */
+  --app-shadow-surface-open: 0 6px 16px rgb(31 35 41 / 9%); /* 展开态卡片 */
+
+  /* ── v11 可达性：键盘焦点描边（tokens.css 不走 px→vw，保证任意视口都是 2px 实描边）── */
+  --app-focus-ring-width: 2px;
+  --app-focus-ring-offset: 2px;
+
   /* ── 动效（v5 Token v2）── */
   --app-dur-press: 120ms;
   --app-dur-enter: 200ms;

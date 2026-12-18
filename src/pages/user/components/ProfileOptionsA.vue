@@ -12,7 +12,7 @@
       @click="emit('select', card.key)"
     >
       <span class="opt-a__card-icon">
-        <van-icon :name="card.icon" size="20" />
+        <van-icon :name="card.icon" size="19" />
       </span>
       <span class="opt-a__card-body">
         <span class="opt-a__card-title">
@@ -88,55 +88,72 @@ function toggle(key: GroupKey): void {
 .opt-a {
   display: flex;
   flex-direction: column;
-  gap: var(--app-space-2);
+  gap: 10px;
 
-  // ── 独立一级卡 ──
+  // ── 独立一级卡（v11：纯白卡 + 细边 + 浅影）──
   &__card {
     display: flex;
     align-items: center;
     gap: var(--app-space-3);
     width: 100%;
     min-height: 68px;
-    padding: var(--app-space-3) var(--app-space-4);
-    border: none;
+    padding: 12px 14px 12px 16px;
+    border: 1px solid var(--app-surface-border);
     border-radius: var(--app-radius-xl);
-    background: var(--app-grad-card);
-    box-shadow: var(--app-shadow-card-2);
+    background: var(--app-surface);
+    box-shadow: var(--app-shadow-surface);
     text-align: left;
     cursor: pointer;
     transition:
       transform var(--app-dur-press) ease,
-      box-shadow var(--app-dur-press) ease;
+      box-shadow var(--app-dur-press) ease,
+      background-color var(--app-dur-press) ease;
 
     &:active {
       transform: scale(0.985);
-      box-shadow: var(--app-shadow-card);
+      box-shadow: 0 1px 4px rgb(31 35 41 / 8%);
+    }
+
+    &:focus-visible {
+      outline: var(--app-focus-ring-width) solid var(--app-color-primary);
+      outline-offset: var(--app-focus-ring-offset);
     }
   }
 
+  // 40×40 渐变底座（主题跟随）；彩色投影用主题 token color-mix 派生，回退中性浅影
   &__card-icon {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    width: 42px;
-    height: 42px;
-    border-radius: var(--app-radius-lg);
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
     color: #fff;
     background: linear-gradient(135deg, var(--app-color-primary), var(--app-color-primary-deep));
-    box-shadow: 0 4px 10px rgb(255 107 53 / 22%);
+    box-shadow:
+      0 3px 8px rgb(31 35 41 / 12%),
+      inset 0 1px 0 rgb(255 255 255 / 26%);
+    box-shadow:
+      0 3px 8px color-mix(in srgb, var(--app-color-primary) 22%, transparent),
+      inset 0 1px 0 rgb(255 255 255 / 26%);
   }
 
   &__card--invite &__card-icon {
     background: linear-gradient(135deg, #ffc46b 0%, var(--app-color-warning) 100%);
-    box-shadow: 0 4px 10px rgb(255 159 67 / 24%);
+    box-shadow:
+      0 3px 8px rgb(31 35 41 / 12%),
+      inset 0 1px 0 rgb(255 255 255 / 26%);
+    box-shadow:
+      0 3px 8px color-mix(in srgb, var(--app-color-warning) 24%, transparent),
+      inset 0 1px 0 rgb(255 255 255 / 26%);
   }
 
   &__card-body {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
   }
 
@@ -149,15 +166,17 @@ function toggle(key: GroupKey): void {
 
   &__card-label {
     flex-shrink: 0;
-    color: var(--app-color-text-1);
-    font-size: var(--app-font-md);
-    font-weight: var(--app-font-weight-bold);
+    color: var(--app-color-text-title);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
     white-space: nowrap;
   }
 
   &__card-desc {
-    color: var(--app-color-text-2);
-    font-size: var(--app-font-xs);
+    color: var(--app-color-text-3);
+    font-size: 12px;
+    line-height: 16px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -168,7 +187,7 @@ function toggle(key: GroupKey): void {
     color: var(--app-color-text-3);
   }
 
-  // ── 二级面板内的紧凑单列行 ──
+  // ── 二级面板内的紧凑单列行（v11：行高 52、文字左线 37 = 与一级标题同左线 63）──
   &__row {
     position: relative;
     display: flex;
@@ -176,36 +195,44 @@ function toggle(key: GroupKey): void {
     gap: 10px;
     width: 100%;
 
-    // 触控下限：50px@390 → 约 46px@360（≥44px）· 约 41px@320（QA-01 P3）
-    min-height: 50px;
-    padding: 0 var(--app-space-3) 0 18px;
+    // 触控下限：52px@390 → 约 48px@360（≥44px）· 约 42.6px@320
+    min-height: 52px;
+    padding: 0 12px 0 37px;
     border: none;
     background: transparent;
     text-align: left;
     cursor: pointer;
+    transition: background-color var(--app-dur-press) ease;
 
+    // 分隔线从文字起点（63px = panel 10 + padding 37 + dot 6 + gap 10）开始，右到 12px
     & + &::before {
       content: '';
       position: absolute;
       top: 0;
-      right: var(--app-space-3);
-      left: 32px;
+      right: 12px;
+      left: 63px;
       height: 1px;
-      background: var(--app-color-border);
+      background: var(--app-hairline);
     }
 
     &:active {
       background: var(--app-color-primary-soft);
     }
+
+    // 行内 outline 内收 2px：面板在卡片 overflow:hidden 内，外扩描边会被裁掉
+    &:focus-visible {
+      outline: var(--app-focus-ring-width) solid var(--app-color-primary);
+      outline-offset: calc(var(--app-focus-ring-offset) * -1);
+    }
   }
 
   &__dot {
     flex-shrink: 0;
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--app-color-primary);
-    opacity: 0.55;
+    opacity: 0.35;
   }
 
   &__row-label {
@@ -213,6 +240,7 @@ function toggle(key: GroupKey): void {
     min-width: 0;
     color: var(--app-color-text-1);
     font-size: var(--app-font-md);
+    line-height: 20px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -222,7 +250,8 @@ function toggle(key: GroupKey): void {
     flex-shrink: 0;
     max-width: 46%;
     color: var(--app-color-text-2);
-    font-size: var(--app-font-xs);
+    font-size: 12px;
+    line-height: 16px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -235,6 +264,16 @@ function toggle(key: GroupKey): void {
 
   &__row--danger &__dot {
     background: var(--app-color-danger);
+    opacity: 1;
+  }
+}
+
+// v11 可达性：降低动效时行/卡片不做过渡与动画
+@media (prefers-reduced-motion: reduce) {
+  .opt-a__card,
+  .opt-a__row {
+    transition: none !important;
+    animation: none !important;
   }
 }
 </style>

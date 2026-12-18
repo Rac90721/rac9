@@ -12,7 +12,7 @@
 [![Vant 4](https://img.shields.io/badge/Vant-4.10-07c160?style=flat-square)](https://vant-ui.github.io/vant/)
 [![TailwindCSS 3](https://img.shields.io/badge/TailwindCSS-3.4-06b6d4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Vitest](https://img.shields.io/badge/Vitest-508_tests-6e9f18?style=flat-square&logo=vitest&logoColor=white)](https://vitest.dev/)
-[![Playwright](https://img.shields.io/badge/Playwright-E2E_49用例（核心链路%2B拼单双页%2B骑手%2B资料隔离%2B我的页多层选项框）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Playwright](https://img.shields.io/badge/Playwright-E2E_55用例（核心链路%2B拼单双页%2B骑手%2B资料隔离%2B我的页多层选项框%2B我的页美化）-2ead33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev/)
 [![TypeScript 0 any](https://img.shields.io/badge/TS-0_any-3178c6?style=flat-square)](https://www.typescriptlang.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-9-f69220?style=flat-square&logo=pnpm&logoColor=white)](https://pnpm.io/)
 
@@ -148,9 +148,9 @@ pnpm lint:style       # Stylelint
 pnpm build            # 生产构建（含类型检查）
 ```
 
-## 📌 联调状态（v10.0.0 · Mock 演示版）
+## 📌 联调状态（v11.0.0 · Mock 演示版）
 
-- 版本：`rac9 v10.0.0`（我的页底部可见，`package.json` 同版本）。当前分支 `feat/v10`（基于 `feat/v9`）。
+- 版本：`rac9 v11.0.0`（我的页底部可见，`package.json` 同版本）。当前分支 `feat/v11`（基于 `feat/v10`）。
 - 图片：`src/assets/images/**` 已落地 **224 张素材**——**191 张菜名实物图**（`dishes/named/nNNN.webp`，v8 一菜一图，288×288 webp 单张 ≤18KB，合计约 1736KB）+
   **33 张品类图**（`dishes/gen-*.webp`，含 9 个 fallback 菜名回落 + 店铺/金刚区品类，v6 ImageGen 素材 288×288，合计 ≈326KB）。
   v8 实物图来自公开图片按菜名检索（`deliverables/qa-acceptance/v8/manifest_raw.json` 留全部 URL），已裁去图库水印并替换带广告字样/错配的图片（共替换 50 张、裁水印带 107 张），
@@ -189,6 +189,29 @@ pnpm build            # 生产构建（含类型检查）
 
 
 ---
+
+## 🎉 v11.0.0 · 「我的」页美化（100 份平台个人中心 UI 深度学习 → 白卡分层 + 暖橙降噪；删除「共 N 项」）
+
+- 版本：`rac9 v11.0.0`。分支 `feat/v11`（基于 `feat/v10`）；`package.json` 与我的页底部版本行同步 `11.0.0`。
+- 背景：用户截图指出「我的」页 4 个折叠一级栏右侧的「共 N 项」（共 4/3/5/3 项）→ 要求**删掉**，并「网上爬取 100 份平台页面 UI 深度学习，把界面美化做好」。
+- **UI 研究（100 张实看；证据 `deliverables/qa-acceptance/v11/ui100/`）**：
+  - 采集：24 条查询词（中文 18 / 英文 6）× Bing 图片（每词 3 页 ×35）+ 360 图片（每词 2 页 ×60）→ **4031** 条原始候选 → 元数据预筛剔除 1128 → 下载合格 **268** 张（md5 全量 + 8×8 aHash 去重）→ 人工逐张看图剔除 83（海报/图标集/PC 后台/实拍/带批注/杂项）→ **最终 100 张**（`imgs/001..100`；5 张 contact sheet 全量看 + 12 张代表大图细看；Bing ≈61% / 360 ≈39%）。
+  - Top 规律（PIL 量化 100 张）：亮度 >0.85 **53 张**、平均饱和度 **9.5%**（<12% 占 71 张）、近白像素（min RGB>232）均值 **46.6%**、暖色仅 15 张 → 主流是「白/灰底 + 单一品牌色点缀」，不是满屏暖橙；一屏只留 1 个彩色重块；**白卡骑头图**（负边距重叠）；入口图标底座 36 软底 / 40 渐变两档；标题 15–16/600–700 + 副标 11–12；C 端头部右侧可判断 55 张中 **37 张纯 chevron、0 例「共 N 项」**（数量摘要仅 PC 后台/商家端 3 例）。
+- **v11 改动（主推方向：白卡分层 + 暖橙降噪；逐组件数值表见 `ui100/beautify-spec-engineering.md` / `design-spec.md`）**：
+  1. **删「共 N 项」**：`ProfileOptionGroupCard.vue` 的 `.opt-group__summary` 模板 + CSS、`useProfileOptions.ts` 的 `ProfileOptionGroup.summary` 字段与 4 处赋值、`v10-profile-options.spec.ts` 的 summary 断言全部删除；E2E 断言 `.opt-group__summary` 计数 0、header 无 `/共\s*\d+\s*项/`；`grep -rn "共 .*项\|opt-group__summary" src` = 0。
+  2. **右侧只留 28×28 软底圆 chevron**：收起 = `primary-soft` 底 + `primary-deep` 箭头，展开 = 主题实底 + 白箭头 + `rotate(180deg)` 200ms `cubic-bezier(.4,0,.2,1)`；header 62→60、gap 10→11、`margin-right:-2px`。
+  3. **新增中性表面 token**（`tokens.css`）：`--app-surface / --app-surface-border / --app-hairline / --app-surface-mute / --app-shadow-surface / --app-shadow-surface-up / --app-shadow-surface-open`（+ `--app-focus-ring-width/offset` 可达性 token）。
+  4. **页面底主题跟随**：`.user-page` 硬编码暖橙 → `var(--app-grad-page)`（活力橙/清新绿/深邃蓝各一套）。
+  5. **头图 / 资产 / 会员三块白卡化**：身份卡 172→168（圆角 0 0 22 22、padding 24 16 30、新影）；**资产卡上提 -18px** 压头图下缘 + 纯白 + 1px 细边 + 18 圆角 + `--app-shadow-surface-up` + 4 格 1px 竖发丝线 + 数字 19/700；会员卡纯白 + 细边 + 18 + 浅影、等级名称 text-title / 差额·规则 text-3、进度条 mb 10、会员行虚线分隔、`¥30/月` 改主题柔底胶囊 + 价格红。
+  6. **独立卡 / 一级栏 / 二级行**：独立卡纯白 + 40×40 图标（主题色投影用 `color-mix` 派生，回退中性影）+ 标题 15/600 + 副标 12/text-3；一级栏纯白 + 图标 36/r11/图标 18（展开转渐变 + 主题色投影）+ 标题 15/600/lh20 + 副标 12/lh16 + 展开态 `border-color: primary-soft`；二级行 **min-h 50→52**、padding-left 18→37（**行文字与一级标题同左线 63px**）、圆点 6/opacity .35（危险行 danger + opacity 1）、右值 12/46%、分隔线 left 63/right 12、面板 margin `0 10 10` + padding `4 0 2` + 内描边 + 主题派生浅底（`color-mix(primary 6%, #fff)`，回退 `--app-bg-warm)`。
+  7. **未读徽标达 AA**：active 由「白字 on 橙渐变（≈2.9–3.9）」改 **`danger-soft` 底 + 价格红字（≈4.6）+ 前置 5px 红点**；默认改中性灰 `--app-surface-mute` + text-2（≈4.9）；字号 10/500→11/600、去投影；类名 `.user-page__opt-badge(--active)` 与文案（`未读 2 条`/`全部已读`）不变。
+  8. **可达性 / 动效**：卡片·行·资产格·等级卡·会员行 `:focus-visible` 2px 主色实描边；`prefers-reduced-motion: reduce` 下本页卡片/行/箭头/面板/进度条 `transition/animation: none`；按压 `scale(.985)` / 行底 `primary-soft`。
+- **主题跟随**：页面底、头图、图标底/箭头/价格胶囊/进度条全走主题 token（绿/蓝主题下白卡仍 `rgb(255,255,255)`）；无新增硬编码橙；`?scheme` 仍忽略。
+- **实测（390×844 / 360×800 / 320×640）**：header 60 / 图标 36 / chevron 28 / 独立卡 68 + 图标 40 / 身份卡 168 / 资产卡上提 -18；行高 52（360→48、320→42.7）；行文字左线 = header 标题左线（390 均 76、360 均 71.1、320 均 64.7）；三主题页面底渐变互异；`docScrollWidth == innerWidth` 全宽无横向溢出；390 首屏 **3 个一级栏完整 + 第 4 个标题可读**（v10 为 2 完整 + 第 3 半截）。
+- **门禁**：`pnpm test` 508/508（45 文件）· `pnpm e2e` **55/55**（v10 49 + 新增 `v11-profile-beauty.spec.ts` 6）· type-check / eslint / stylelint 0 · `pnpm build` ✓（dist 3,982,019 B；入口 `assets/index-CbTE7BCG.js`；user 页 CSS gzip +540 B、JS -186 B）。
+- **截图 / 报告**：`deliverables/qa-acceptance/v11/v11-shots/`（`01-top` / `02-personal-open` / `03-system-open` / `04-unread-badge` / `05-green-theme-top` / `06-blue-theme-top` / `07-360-top` / `08-320-top` / `09-bottom-system` / `10-focus-visible` + `metrics.json`；脚本 `scripts/shot-v11-user.mjs`）、`deliverables/qa-acceptance/v11/impl-report.md`。
+- 偏离 / 取舍：① 身份卡补 `box-sizing: border-box`（div 默认 content-box 会把 padding 叠在 min-height 外，实高 222px 反比 v10 高 2px；补后 168px 才达成「首屏多露 ~52px」）；② header / 行 / 等级卡 / 会员行 的 focus 描边 `outline-offset: -2px` 内收（`overflow:hidden` 卡片里外扩会被裁），独立卡 / 资产格仍 +2px；③ 展开面板底色加 `color-mix` 主题派生（spec 标注的 P2 可选项），避免绿/蓝主题残留暖米底；④ 新增 `--app-focus-ring-width/offset` token（tokens.css 不走 px→vw，否则 2px 描边被亚像素截成 1px）。
+- 残留（P3，不阻断）：展开态需滚动才能看全二级行（正常手风琴）；320 宽副标按设计单行省略；v10 历史章节保留「共 N 项」叙述作变更记录。
 
 ## 🎉 v10.0.0 · 「我的」页多层选项框（个人信息 / 我的权益 / 记录与服务 / 系统设置 + 独立 我的消息 / 邀请有奖）
 
