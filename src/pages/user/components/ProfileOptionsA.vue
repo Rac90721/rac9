@@ -175,7 +175,9 @@ function toggle(key: GroupKey): void {
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 46px;
+
+    // 触控下限：50px@390 → 约 46px@360（≥44px）· 约 41px@320（QA-01 P3）
+    min-height: 50px;
     padding: 0 var(--app-space-3) 0 18px;
     border: none;
     background: transparent;
